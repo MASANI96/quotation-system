@@ -1,0 +1,91 @@
+import { EstimateMetadata, EstimateTotals, LineItem, MarginStatus } from '../types/estimate';
+
+export function formatYen(value: number): string {
+  const safe = Number.isFinite(value) ? Math.round(value) : 0;
+  return `¥${safe.toLocaleString('ja-JP')}`;
+}
+
+export function formatNumber(value: number, maxFractionDigits = 1): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return safe.toLocaleString('ja-JP', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxFractionDigits,
+  });
+}
+
+export function getTodayJapaneseDate(): string {
+  const now = new Date();
+  return `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`;
+}
+
+export function getMarginStatus(subtotal: number, marginPercent: number): MarginStatus {
+  if (subtotal <= 0) return 'empty';
+  if (marginPercent >= 50) return 'ok';
+  if (marginPercent >= 30) return 'warning';
+  return 'danger';
+}
+
+export function calculateEstimateTotals(
+  items: LineItem[],
+  metadata: EstimateMetadata
+): EstimateTotals {
+  const lineSubtotal = items.reduce(
+    (sum, item) => sum + Math.round((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)),
+    0
+  );
+
+  const totalCost = items.reduce(
+    (sum, item) => sum + Math.round((Number(item.quantity) || 0) * (Number(item.costUnitPrice) || 0)),
+    0
+  );
+
+  const overheadValue =
+    metadata.overheadMode === 'rate'
+      ? Math.floor(lineSubtotal * ((Number(metadata.overheadRate) || 0) / 100))
+      : Math.round(Number(metadata.overheadAmount) || 0);
+
+  const discountValue = Math.round(Number(metadata.discount) || 0);
+  const subtotal = lineSubtotal + overheadValue + discountValue;
+  const tax = Math.floor(Math.max(0, subtotal) * 0.1);
+  const total = subtotal + tax;
+  const grossProfit = subtotal - totalCost;
+  const marginPercent = subtotal > 0 ? (grossProfit / subtotal) * 100 : 0;
+  const marginStatus = getMarginStatus(subtotal, marginPercent);
+  const unpricedCount = items.filter((item) => (Number(item.unitPrice) || 0) <= 0).length;
+
+  return {
+    lineSubtotal,
+    overheadValue,
+    discountValue,
+    subtotal,
+    tax,
+    total,
+    totalCost,
+    grossProfit,
+    marginPercent,
+    marginStatus,
+    unpricedCount,
+  };
+}
+
+export function calculateRoundDownDiscountTo1000(
+  items: LineItem[],
+  metadata: EstimateMetadata
+): number {
+  const lineSubtotal = items.reduce(
+    (sum, item) => sum + Math.round((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)),
+    0
+  );
+  const overheadValue =
+    metadata.overheadMode === 'rate'
+      ? Math.floor(lineSubtotal * ((Number(metadata.overheadRate) || 0) / 100))
+      : Math.round(Number(metadata.overheadAmount) || 0);
+  const beforeDiscount = lineSubtotal + overheadValue;
+  if (beforeDiscount <= 0) return 0;
+  const rounded = Math.floor(beforeDiscount / 1000) * 1000;
+  return rounded - beforeDiscount;
+}
+
+export function createId(prefix = 'row'): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}

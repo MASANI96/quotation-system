@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  --font-serif: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-forest-50: #f0f7f2;
+  --color-forest-100: #dcebe1;
+  --color-forest-200: #b9d7c4;
+  --color-forest-600: #1b6b43;
+  --color-forest-700: #155636;
+  --color-forest-800: #12462d;
+  --color-forest-900: #0e3824;
+  --color-forest-950: #072014;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #141e18;
+    background-color: #f4f6f4;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    outline-color: #155636;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth print output for the vertical quote preview */
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+  }
+}

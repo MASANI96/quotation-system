@@ -1,0 +1,6 @@
+{
+  "name": "グリーンテック 見積作成ツール（デモ）",
+  "description": "造園・芝生管理業（グリーンテック株式会社様）向けのAI見積もり作成叩き台ツール（GAS移行前提プロトタイプ）。工事条件入力・擬似AI明細生成・公共労務単価参照・限界利益率チェック・縦型見積書プレビューを搭載。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

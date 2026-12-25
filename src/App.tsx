@@ -1,0 +1,466 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, FileText, X, FileDown, TableProperties } from 'lucide-react';
+import {
+  DemoModalContent,
+  EstimateMetadata,
+  LaborRateItem,
+  LineItem,
+  SamplePreset,
+  ToastItem,
+} from './types/estimate';
+import {
+  SAMPLE_PRESETS,
+  generateMockDraftFromInput,
+  instantiatePresetItems,
+} from './data/samples';
+import {
+  calculateEstimateTotals,
+  calculateRoundDownDiscountTo1000,
+  createId,
+  formatYen,
+} from './utils/calc';
+import { InputPanel } from './components/InputPanel';
+import { EstimateEditor } from './components/EstimateEditor';
+import { ProfitabilityCard } from './components/ProfitabilityCard';
+import { LaborRatePanel } from './components/LaborRatePanel';
+import { QuotePreview } from './components/QuotePreview';
+import { ToastStack } from './components/Toast';
+import { DemoNoticeModal } from './components/DemoNoticeModal';
+
+type ViewMode = 'editor' | 'preview';
+
+export default function App() {
+  const initialPreset = SAMPLE_PRESETS[0];
+
+  const [viewMode, setViewMode] = useState<ViewMode>('editor');
+  const [activePresetId, setActivePresetId] = useState<string | null>(initialPreset.id);
+  const [metadata, setMetadata] = useState<EstimateMetadata>({ ...initialPreset.metadata });
+  const [items, setItems] = useState<LineItem[]>(() => instantiatePresetItems(initialPreset));
+  const [showCostColumn, setShowCostColumn] = useState<boolean>(true);
+  const [isLaborDrawerOpen, setIsLaborDrawerOpen] = useState<boolean>(false);
+
+  const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [generationStep, setGenerationStep] = useState<string>('');
+  const [lastGeneratedNote, setLastGeneratedNote] = useState<string | null>(
+    `初期表示: 実案件サンプル「${initialPreset.metadata.projectName}」（72㎡ / 小計 ¥1,850,000）を読み込み済み`
+  );
+
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [demoModal, setDemoModal] = useState<DemoModalContent | null>(null);
+  const timersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
+
+  const pushToast = useCallback(
+    (title: string, message?: string, tone: ToastItem['tone'] = 'success') => {
+      const id = createId('toast');
+      setToasts((prev) => [...prev.slice(-2), { id, title, message, tone }]);
+      const timerId = window.setTimeout(() => {
+        setToasts((prev) => prev.filter((item) => item.id !== id));
+      }, 4200);
+      timersRef.current.push(timerId);
+    },
+    []
+  );
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const totals = useMemo(() => calculateEstimateTotals(items, metadata), [items, metadata]);
+
+  const handleChangeMetadata = useCallback((patch: Partial<EstimateMetadata>) => {
+    setMetadata((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleApplyPreset = useCallback(
+    (preset: SamplePreset) => {
+      setActivePresetId(preset.id);
+      setMetadata({ ...preset.metadata });
+      setItems(instantiatePresetItems(preset));
+      setLastGeneratedNote(
+        `サンプル「${preset.metadata.projectName}」の条件と明細をセットしました（「AIで叩き台を生成する」でも再生成を試せます）`
+      );
+      pushToast('サンプル条件を読み込みました', `${preset.metadata.customerName} / ${preset.metadata.projectName}`, 'info');
+    },
+    [pushToast]
+  );
+
+  const handleGenerateDraft = useCallback(() => {
+    if (isGenerating) return;
+
+    setIsGenerating(true);
+    setGenerationStep('現場メモのキーワードと施工面積を解析中...');
+
+    const t1 = window.setTimeout(() => {
+      setGenerationStep('過去実績・千葉県R7.3公共労務単価を参照して項目を構成中...');
+    }, 450);
+
+    const t2 = window.setTimeout(() => {
+      setGenerationStep('目安数量と社内原価目安を算出中...');
+    }, 880);
+
+    const t3 = window.setTimeout(() => {
+      const result = generateMockDraftFromInput(metadata);
+      setItems(result.items);
+      setMetadata((prev) => ({
+        ...prev,
+        overheadMode: result.overheadMode,
+        overheadRate: result.overheadRate,
+        overheadAmount: result.overheadAmount,
+        discount: result.discount,
+      }));
+      setLastGeneratedNote(result.matchedLabel);
+      setIsGenerating(false);
+      setGenerationStep('');
+
+      const unpriced = result.items.filter((item) => item.unitPrice <= 0).length;
+      if (unpriced > 0) {
+        pushToast(
+          'AI叩き台を生成しました',
+          `単価未入力（黄色ハイライト）が ${unpriced} 件あります。最新単価を入力して確定してください。`,
+          'warning'
+        );
+      } else {
+        pushToast('AI叩き台を生成しました', result.matchedLabel, 'success');
+      }
+    }, 1250);
+
+    timersRef.current.push(t1, t2, t3);
+  }, [isGenerating, metadata, pushToast]);
+
+  const handleUpdateItem = useCallback((id: string, patch: Partial<LineItem>) => {
+    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  }, []);
+
+  const handleAddItem = useCallback(() => {
+    const newItem: LineItem = {
+      id: createId('item'),
+      name: '',
+      quantity: 1,
+      unit: '式',
+      unitPrice: 0,
+      costUnitPrice: 0,
+      note: '',
+      needsReview: true,
+    };
+    setItems((prev) => [...prev, newItem]);
+  }, []);
+
+  const handleRemoveItem = useCallback((id: string) => {
+    setItems((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const handleAddLaborRate = useCallback(
+    (rate: LaborRateItem) => {
+      const newItem: LineItem = {
+        id: createId('labor'),
+        name: `${rate.name}（${rate.category === '社内目安' ? '社内標準' : '公共単価参照'}）`,
+        quantity: 1,
+        unit: rate.unit,
+        unitPrice: rate.unitPrice,
+        costUnitPrice: rate.defaultCostUnitPrice,
+        note: rate.note,
+      };
+      setItems((prev) => [...prev, newItem]);
+      setIsLaborDrawerOpen(false);
+      pushToast(
+        '公共単価を明細に追加しました',
+        `${rate.name} ${formatYen(rate.unitPrice)} / ${rate.unit}（原価 ${formatYen(rate.defaultCostUnitPrice)}）`,
+        'success'
+      );
+    },
+    [pushToast]
+  );
+
+  const handleRoundDownTo1000 = useCallback(() => {
+    const discount = calculateRoundDownDiscountTo1000(items, metadata);
+    setMetadata((prev) => ({ ...prev, discount }));
+    pushToast('千円単位に丸めました', `端数値引きを ${formatYen(discount)} に設定しました。`, 'info');
+  }, [items, metadata, pushToast]);
+
+  const handleDemoPdfExport = useCallback(() => {
+    setDemoModal({
+      badgeLabel: 'デモ動作（GAS移行後イメージ）',
+      title: 'PDFとして出力（デモ）',
+      description:
+        '本番（GAS版）では、このフォーマットでPDFを生成しGoogleドライブの案件フォルダへ自動保存します。',
+      steps: [
+        '見積書シート（縦型レイアウト）に顧客名・明細・角印を自動差し込み',
+        'A4縦サイズのPDFファイルを生成し、ファイル名を自動命名',
+        'Googleドライブの「見積書アーカイブ / 年月 / 顧客名」フォルダへ保存',
+      ],
+      targetPath: `Google Drive / 見積書 / ${metadata.quoteNumber || 'GT-XXXX'}_${metadata.customerName || '顧客'}.pdf`,
+    });
+    pushToast(
+      'PDF出力デモを実行しました',
+      '本番（GAS版）では、このフォーマットでPDFを生成しGoogleドライブの案件フォルダへ自動保存します。',
+      'info'
+    );
+  }, [metadata.customerName, metadata.quoteNumber, pushToast]);
+
+  const handleDemoSheetSave = useCallback(() => {
+    setDemoModal({
+      badgeLabel: 'デモ動作（GAS移行後イメージ）',
+      title: 'スプレッドシートへ保存（デモ）',
+      description:
+        '本番（GAS版）では、見積データと採算データを案件管理スプレッドシートへ自動記録し、総務管理部の請求処理へ連携します。',
+      steps: [
+        `案件管理台帳に「${metadata.projectName || '工事名'}」（税込 ${formatYen(totals.total)}）を追記`,
+        `社内採算管理シートに想定原価 ${formatYen(totals.totalCost)}・限界利益率 ${totals.marginPercent.toFixed(1)}% を記録`,
+        '受注ステータス変更時に総務管理部への請求作成通知を自動送信',
+      ],
+      targetPath: 'Google スプレッドシート / 案件・採算管理台帳（自動転記）',
+    });
+    pushToast(
+      'スプレッドシート保存デモを実行しました',
+      '本番（GAS版）では、見積データと採算データを案件管理スプレッドシートへ自動記録し、総務管理部の請求処理へ連携します。',
+      'info'
+    );
+  }, [metadata.projectName, totals.marginPercent, totals.total, totals.totalCost, pushToast]);
+
+  const openPreview = () => {
+    setViewMode('preview');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#f4f6f4] text-[#141e18]">
+      {/* Strict 3-Zone Top Bar */}
+      <header className="no-print sticky top-0 z-30 bg-white border-b border-[#dfe5e0]">
+        <div className="max-w-[1440px] mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
+          {/* Zone 1: Single-line Brand Wordmark */}
+          <button
+            type="button"
+            onClick={() => setViewMode('editor')}
+            className="text-base sm:text-lg font-bold tracking-tight text-forest-900 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            グリーンテック見積作成
+          </button>
+
+          {/* Zone 2: Concise single-line navigation links */}
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+            <button
+              type="button"
+              onClick={() => setViewMode('editor')}
+              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                viewMode === 'editor'
+                  ? 'border-forest-800 text-forest-900 font-semibold'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              見積作成
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsLaborDrawerOpen(true)}
+              className="py-1 border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              公共労務単価
+            </button>
+            <button
+              type="button"
+              onClick={openPreview}
+              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                viewMode === 'preview'
+                  ? 'border-forest-800 text-forest-900 font-semibold'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              見積書プレビュー
+            </button>
+          </nav>
+
+          {/* Zone 3: Single Primary Action */}
+          <div className="flex items-center gap-2 shrink-0">
+            {viewMode === 'editor' ? (
+              <button
+                type="button"
+                onClick={openPreview}
+                className="inline-flex items-center gap-1.5 h-10 px-4 text-xs font-semibold text-white bg-forest-800 hover:bg-forest-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <FileText className="w-4 h-4 shrink-0" />
+                <span>見積書プレビュー</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleDemoPdfExport}
+                className="inline-flex items-center gap-1.5 h-10 px-4 text-xs font-semibold text-white bg-forest-800 hover:bg-forest-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <FileDown className="w-4 h-4 shrink-0" />
+                <span>PDF出力（デモ）</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Quiet Demo Mode Notice Strip (below header, keeps top bar clean) */}
+      <div className="no-print bg-forest-50/80 border-b border-forest-200/70">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-forest-950">
+            <span className="font-semibold">デモモード（GAS移行前提プロトタイプ）</span>
+            <span aria-hidden="true" className="text-forest-700/50">
+              ·
+            </span>
+            <span className="text-slate-700">
+              外部API・DB接続なしのクライアントサイド擬似動作で、本番運用イメージをご確認いただけます。
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsLaborDrawerOpen(true)}
+              className="lg:hidden inline-flex items-center gap-1 text-xs font-semibold text-forest-800 hover:text-forest-950 underline cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>公共単価表</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
+        {viewMode === 'editor' ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left Main Workspace */}
+            <div className="lg:col-span-8 xl:col-span-9 space-y-6 min-w-0">
+              {/* Mobile/Tablet compact margin bar */}
+              <div className="lg:hidden">
+                <ProfitabilityCard totals={totals} compact />
+              </div>
+
+              <InputPanel
+                metadata={metadata}
+                activePresetId={activePresetId}
+                isGenerating={isGenerating}
+                generationStep={generationStep}
+                lastGeneratedNote={lastGeneratedNote}
+                onChangeMetadata={handleChangeMetadata}
+                onApplyPreset={handleApplyPreset}
+                onGenerateDraft={handleGenerateDraft}
+              />
+
+              <EstimateEditor
+                items={items}
+                metadata={metadata}
+                totals={totals}
+                showCostColumn={showCostColumn}
+                onToggleCostColumn={() => setShowCostColumn((prev) => !prev)}
+                onUpdateItem={handleUpdateItem}
+                onAddItem={handleAddItem}
+                onRemoveItem={handleRemoveItem}
+                onChangeMetadata={handleChangeMetadata}
+                onRoundDownTo1000={handleRoundDownTo1000}
+              />
+
+              {/* Bottom action bar for smooth flow from editor -> preview / GAS demo */}
+              <div className="bg-white border border-[#dfe5e0] rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-slate-600">
+                  <p className="font-semibold text-slate-900">
+                    作成内容の確認・出力ステップ
+                  </p>
+                  <p className="mt-0.5">
+                    見積書プレビュー（縦型）でグリーンテック様フォーマットを確認できます。
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleDemoSheetSave}
+                    className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs font-semibold text-forest-900 bg-forest-50 hover:bg-forest-100 border border-forest-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <TableProperties className="w-4 h-4" />
+                    <span>スプレッドシートへ保存（デモ）</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openPreview}
+                    className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs font-semibold text-white bg-forest-800 hover:bg-forest-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4" />
+                    <span>縦型見積書プレビューを開く</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Sticky Sidebar (Desktop) */}
+            <aside className="lg:col-span-4 xl:col-span-3 space-y-6 lg:sticky lg:top-[84px]">
+              <ProfitabilityCard totals={totals} />
+              <LaborRatePanel onAddRate={handleAddLaborRate} />
+            </aside>
+          </div>
+        ) : (
+          <QuotePreview
+            items={items}
+            metadata={metadata}
+            totals={totals}
+            onBackToEditor={() => setViewMode('editor')}
+            onDemoPdfExport={handleDemoPdfExport}
+            onDemoSheetSave={handleDemoSheetSave}
+          />
+        )}
+      </main>
+
+      {/* Quiet Footer */}
+      <footer className="no-print border-t border-[#dfe5e0] bg-white mt-6">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+          <span>グリーンテック株式会社様 向け 見積作成支援プロトタイプ</span>
+          <span>将来のGAS（HTMLService + スプレッドシート連携）移行前提の軽量単一画面設計</span>
+        </div>
+      </footer>
+
+      {/* Public Labor Rate Reference Drawer (accessible from header nav & mobile) */}
+      {isLaborDrawerOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="公共労務基礎単価リファレンス"
+          onClick={() => setIsLaborDrawerOpen(false)}
+        >
+          <div
+            className="w-full max-w-md bg-[#f4f6f4] h-full overflow-y-auto p-4 sm:p-5 shadow-xl border-l border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-bold text-slate-900">公共労務基礎単価リファレンス</h2>
+              <button
+                type="button"
+                onClick={() => setIsLaborDrawerOpen(false)}
+                className="p-2 -m-2 text-slate-500 hover:text-slate-900 rounded-lg cursor-pointer"
+                aria-label="単価リファレンスを閉じる"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <LaborRatePanel onAddRate={handleAddLaborRate} />
+          </div>
+        </div>
+      )}
+
+      {/* Demo Action Explanation Modal */}
+      <DemoNoticeModal
+        content={demoModal}
+        onClose={() => setDemoModal(null)}
+        onPrint={
+          demoModal?.title.includes('PDF') && viewMode === 'preview'
+            ? () => window.print()
+            : undefined
+        }
+      />
+
+      {/* Toasts */}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+    </div>
+  );
+}
