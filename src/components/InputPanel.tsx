@@ -1,9 +1,23 @@
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
-import { Sparkles, Loader2, Check, Mic, MicOff, FileAudio } from 'lucide-react';
+import {
+  Sparkles,
+  Loader2,
+  Check,
+  Mic,
+  MicOff,
+  FileAudio,
+  ChevronDown,
+  ChevronUp,
+  Info,
+  AlertTriangle,
+  Database,
+  ShieldCheck,
+} from 'lucide-react';
 import {
   EstimateHonorific,
   EstimateMetadata,
   EstimateType,
+  GenerationSummary,
   SamplePreset,
 } from '../types/estimate';
 import { SAMPLE_PRESETS } from '../data/samples';
@@ -66,6 +80,7 @@ interface InputPanelProps {
   isGenerating: boolean;
   generationStep: string;
   lastGeneratedNote: string | null;
+  generationSummary: GenerationSummary | null;
   onChangeMetadata: (patch: Partial<EstimateMetadata>) => void;
   onApplyPreset: (preset: SamplePreset) => void;
   onGenerateDraft: () => void;
@@ -80,6 +95,7 @@ export function InputPanel({
   isGenerating,
   generationStep,
   lastGeneratedNote,
+  generationSummary,
   onChangeMetadata,
   onApplyPreset,
   onGenerateDraft,
@@ -91,10 +107,17 @@ export function InputPanel({
   const [interimText, setInterimText] = useState('');
   const [voiceWarning, setVoiceWarning] = useState<string | null>(null);
   const [isParsingAudio, setIsParsingAudio] = useState(false);
+  const [isLogicOpen, setIsLogicOpen] = useState(false);
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const audioTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (highlightedTarget === 'ai-logic') {
+      setIsLogicOpen(true);
+    }
+  }, [highlightedTarget]);
 
   useEffect(() => {
     return () => {
@@ -528,14 +551,189 @@ export function InputPanel({
         </div>
       )}
 
-      {!isGenerating && lastGeneratedNote && (
-        <div className="mt-4 px-4 py-2.5 bg-[#f4f7f5] border border-slate-200/80 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
-          <span>{lastGeneratedNote}</span>
-          <span className="text-slate-500 whitespace-nowrap shrink-0">
-            デモ用擬似生成（API通信なし）
-          </span>
+      {!isGenerating && (generationSummary || lastGeneratedNote) && (
+        <div className="mt-4 bg-[#f4f7f5] border border-slate-200/90 rounded-lg p-3.5 sm:p-4 space-y-2.5 text-xs text-slate-700">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-bold text-slate-900">
+              <Sparkles className="w-3.5 h-3.5 text-forest-700 shrink-0" />
+              <span>{generationSummary?.headline ?? lastGeneratedNote}</span>
+            </div>
+            <span className="text-[11px] text-slate-500 whitespace-nowrap shrink-0">
+              デモ用擬似生成（API通信なし）
+            </span>
+          </div>
+
+          {generationSummary && (
+            <div className="pt-2.5 border-t border-slate-200/80 space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                <div className="bg-white border border-slate-200/80 rounded-md px-2.5 py-1.5">
+                  <span className="text-slate-500 mr-1.5">適用タイプ:</span>
+                  <span className="font-semibold text-forest-900">
+                    {generationSummary.estimateTypeLabel}
+                  </span>
+                </div>
+                <div className="bg-white border border-slate-200/80 rounded-md px-2.5 py-1.5 flex flex-wrap items-center gap-1">
+                  <span className="text-slate-500 mr-1">検出キーワード:</span>
+                  {generationSummary.detectedKeywords.map((kw) => (
+                    <span
+                      key={kw}
+                      className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold bg-forest-50 text-forest-900 border border-forest-200 rounded"
+                    >
+                      {kw}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-600 leading-relaxed bg-white/80 border border-slate-200/70 rounded-md px-2.5 py-2">
+                <span className="font-semibold text-slate-800 mr-1">算出根拠:</span>
+                {generationSummary.calculationBasis}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-forest-50 text-forest-900 border border-forest-200 font-sans font-semibold">
+                  <Database className="w-3 h-3 text-forest-700" />
+                  <span>単価マスター反映: {generationSummary.appliedMasterCount}件</span>
+                </span>
+                {generationSummary.staleMasterCount > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-sans font-semibold">
+                    <AlertTriangle className="w-3 h-3 text-amber-700" />
+                    <span>90日超・要確認: {generationSummary.staleMasterCount}件</span>
+                  </span>
+                )}
+                {generationSummary.unpricedCount > 0 ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 font-sans font-semibold">
+                    <AlertTriangle className="w-3 h-3 text-amber-600" />
+                    <span>単価未入力（¥0）: {generationSummary.unpricedCount}件</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white text-slate-700 border border-slate-200 font-sans font-medium">
+                    <ShieldCheck className="w-3 h-3 text-forest-700" />
+                    <span>単価未入力なし（¥0: 0件）</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
+
+      {/* Collapsible AI Logic Explanation Accordion */}
+      <div
+        id="section-ai-logic"
+        className={`mt-4 rounded-xl border scroll-mt-24 transition-shadow duration-300 overflow-hidden ${
+          highlightedTarget === 'ai-logic'
+            ? 'border-forest-600 ring-4 ring-forest-500/20 shadow-md bg-white'
+            : 'border-slate-200 bg-[#fafbfa]'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setIsLogicOpen((prev) => !prev)}
+          aria-expanded={isLogicOpen}
+          className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-forest-50/60 transition-colors cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-900">
+            <Info className="w-3.5 h-3.5 text-forest-700 shrink-0" />
+            <span>AI叩き台の作成ロジックを見る</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 shrink-0">
+            <span>{isLogicOpen ? '閉じる' : '4ステップ・本番比較'}</span>
+            {isLogicOpen ? (
+              <ChevronUp className="w-4 h-4 text-slate-500" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-slate-500" />
+            )}
+          </span>
+        </button>
+
+        {isLogicOpen && (
+          <div className="px-4 pb-4 pt-3 border-t border-slate-200 bg-white space-y-4">
+            {/* Block A: 4-Step Logic */}
+            <div className="space-y-2.5">
+              <h3 className="text-xs font-bold text-slate-900">
+                ブロックA：叩き台作成の4ステップロジック
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <div className="p-3 rounded-lg bg-[#f8faf8] border border-slate-200 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-forest-800 text-white rounded">
+                      Step 1
+                    </span>
+                    <span className="text-xs font-bold text-slate-900">条件解析</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    工事名・施工面積（㎡）・現場条件メモ（音声入力含む）から、対象工種・作業工程・必要資材・人工規模を抽出。
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-lg bg-[#f8faf8] border border-slate-200 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-forest-800 text-white rounded">
+                      Step 2
+                    </span>
+                    <span className="text-xs font-bold text-slate-900">3つの参照元との突合</span>
+                  </div>
+                  <ol className="text-[11px] text-slate-600 leading-relaxed list-decimal pl-4 space-y-0.5">
+                    <li>過去見積実績（類似案件の項目構成・歩掛り・目安単価）</li>
+                    <li>千葉県R8.3公共労務単価（普通作業員 ¥25,500、造園工 ¥27,600、社内原価 ¥18,000 等）</li>
+                    <li>資材単価マスター（AI半自動更新された登録資材の最新仕入単価・見積単価。90日超の古い単価は要再確認フラグ）</li>
+                  </ol>
+                </div>
+
+                <div className="p-3 rounded-lg bg-amber-50/60 border border-amber-200 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-amber-700 text-white rounded">
+                      Step 3
+                    </span>
+                    <span className="text-xs font-bold text-amber-950">
+                      7〜8割叩き台出力（安全設計）
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-950/90 leading-relaxed">
+                    項目・数量・目安単価を組み上げ、現場依存項目や単価未確定の資材は無理に決め打ちせず
+                    <span className="font-bold">「¥0（黄色ハイライト）」</span>
+                    にして人間の確認・手入力を促す。
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-lg bg-[#f8faf8] border border-slate-200 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-forest-800 text-white rounded">
+                      Step 4
+                    </span>
+                    <span className="text-xs font-bold text-slate-900">採算・上限自動チェック</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    税抜小計に対する限界利益率50%目安（10万円未満は10%基準）と、優先対象上限（税込300万円）を自動判定。
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Block B: Demo vs Production Comparison */}
+            <div className="space-y-2 pt-3 border-t border-slate-100">
+              <h3 className="text-xs font-bold text-slate-900">
+                ブロックB：デモ版（擬似AI）と本番版（GAS＋Gemini API）の違い比較
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[11px]">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+                  <p className="font-bold text-slate-800">デモ版（現在表示中）</p>
+                  <p className="text-slate-600 leading-relaxed">
+                    見積タイプ・面積・メモ内キーワード判定＋ローカルの資材単価マスター連動によるクライアントサイド擬似生成（外部API通信なし）。
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-forest-50/70 border border-forest-200 space-y-1">
+                  <p className="font-bold text-forest-950">本番版（GAS移行後）</p>
+                  <p className="text-forest-950/90 leading-relaxed">
+                    Googleドライブ／スプレッドシートの過去見積20〜30件と最新労務・資材データを Gemini API が文脈解析して自動構成。
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Optional quote header fields inline toggle area */}
       <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">

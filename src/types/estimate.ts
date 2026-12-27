@@ -8,6 +8,7 @@ export type GuideTabId = 'issues' | 'steps' | 'pending' | 'future';
 
 export type GuideTargetId =
   | 'input'
+  | 'ai-logic'
   | 'editor'
   | 'editor-unpriced'
   | 'memo'
@@ -16,6 +17,7 @@ export type GuideTargetId =
   | 'price-calc'
   | 'profitability'
   | 'labor-rates'
+  | 'material-master'
   | 'preview'
   | 'preview-print'
   | 'reset';
@@ -29,6 +31,8 @@ export interface LineItem {
   costUnitPrice: number;
   note: string;
   needsReview?: boolean;
+  isStalePrice?: boolean;
+  staleMessage?: string;
 }
 
 export interface EstimateMetadata {
@@ -83,6 +87,7 @@ export interface EstimateTotals {
   marginPercent: number;
   marginStatus: MarginStatus;
   unpricedCount: number;
+  staleCount: number;
   isSmallProject: boolean;
   isOverScopeLimit: boolean;
 }
@@ -100,4 +105,49 @@ export interface DemoModalContent {
   description: string;
   steps: string[];
   targetPath: string;
+}
+
+export interface MaterialMasterItem {
+  id: string;
+  name: string;
+  unit: string;
+  listPrice: number;
+  discountRate: number;
+  costUnitPrice: number;
+  unitPrice: number;
+  updatedAt: string;
+  sourceNote: string;
+}
+
+export interface PriceRevisionCandidate {
+  id: string;
+  matchedMasterId: string | null;
+  name: string;
+  unit: string;
+  oldListPrice: number | null;
+  newListPrice: number;
+  discountRate: number;
+  oldCostUnitPrice: number | null;
+  newCostUnitPrice: number;
+  oldUnitPrice: number | null;
+  newUnitPrice: number;
+  effectiveDate: string;
+  reason: string;
+  selected: boolean;
+}
+
+export interface PriceRevisionSample {
+  id: string;
+  label: string;
+  text: string;
+}
+
+export interface GenerationSummary {
+  headline: string;
+  estimateTypeLabel: string;
+  detectedKeywords: string[];
+  calculationBasis: string;
+  appliedMasterCount: number;
+  staleMasterCount: number;
+  unpricedCount: number;
 }

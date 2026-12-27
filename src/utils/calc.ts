@@ -18,6 +18,48 @@ export function getTodayJapaneseDate(): string {
   return `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`;
 }
 
+function formatLocalIsoDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function getTodayIsoDate(): string {
+  return formatLocalIsoDate(new Date());
+}
+
+export function getDaysAgoIsoDate(daysAgo: number): string {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - daysAgo);
+  return formatLocalIsoDate(date);
+}
+
+export function getDaysSinceDate(isoDate: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) return 999;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const target = new Date(year, month - 1, day);
+  if (
+    target.getFullYear() !== year ||
+    target.getMonth() !== month - 1 ||
+    target.getDate() !== day
+  ) {
+    return 999;
+  }
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diffMs = today.getTime() - target.getTime();
+  return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+}
+
+export function isMasterPriceStale(isoDate: string, thresholdDays = 90): boolean {
+  return getDaysSinceDate(isoDate) >= thresholdDays;
+}
+
 export function getMarginStatus(subtotal: number, marginPercent: number): MarginStatus {
   if (!Number.isFinite(subtotal) || subtotal <= 0) return 'empty';
   const safeMargin = Number.isFinite(marginPercent) ? marginPercent : 0;
@@ -56,6 +98,7 @@ export function calculateEstimateTotals(
   const marginPercent = subtotal > 0 ? (grossProfit / subtotal) * 100 : 0;
   const marginStatus = getMarginStatus(subtotal, marginPercent);
   const unpricedCount = items.filter((item) => (Number(item.unitPrice) || 0) <= 0).length;
+  const staleCount = items.filter((item) => Boolean(item.isStalePrice)).length;
   const isSmallProject = subtotal > 0 && subtotal < 100000;
   const isOverScopeLimit = total > 3000000;
 
@@ -71,6 +114,7 @@ export function calculateEstimateTotals(
     marginPercent,
     marginStatus,
     unpricedCount,
+    staleCount,
     isSmallProject,
     isOverScopeLimit,
   };

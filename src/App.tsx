@@ -7,17 +7,22 @@ import {
   FileDown,
   TableProperties,
   RotateCcw,
+  PackageSearch,
 } from 'lucide-react';
 import {
   DemoModalContent,
   EstimateMetadata,
+  GenerationSummary,
   GuideTargetId,
   LaborRateItem,
   LineItem,
+  MaterialMasterItem,
+  PriceRevisionCandidate,
   SamplePreset,
   ToastItem,
 } from './types/estimate';
 import {
+  INITIAL_MATERIAL_MASTER,
   SAMPLE_PRESETS,
   generateMockDraftFromInput,
   instantiatePresetItems,
@@ -27,6 +32,8 @@ import {
   calculateRoundDownDiscountTo1000,
   createId,
   formatYen,
+  getTodayIsoDate,
+  isMasterPriceStale,
 } from './utils/calc';
 import { InputPanel } from './components/InputPanel';
 import { EstimateEditor } from './components/EstimateEditor';
@@ -37,6 +44,7 @@ import { ToastStack } from './components/Toast';
 import { DemoNoticeModal } from './components/DemoNoticeModal';
 import { GuideDrawer } from './components/GuideDrawer';
 import { PriceCalculatorModal } from './components/PriceCalculatorModal';
+import { MaterialMasterDrawer } from './components/MaterialMasterDrawer';
 
 type ViewMode = 'editor' | 'preview';
 
@@ -45,6 +53,7 @@ const STORAGE_KEY = 'landscape_estimate_demo_v1';
 interface PersistedState {
   metadata: EstimateMetadata;
   items: LineItem[];
+  materialMaster: MaterialMasterItem[];
   activePresetId: string | null;
   showCostColumn: boolean;
   restored: boolean;
@@ -55,6 +64,7 @@ function loadInitialState(): PersistedState {
   const fallback: PersistedState = {
     metadata: { ...initialPreset.metadata },
     items: instantiatePresetItems(initialPreset),
+    materialMaster: INITIAL_MATERIAL_MASTER.map((item) => ({ ...item })),
     activePresetId: initialPreset.id,
     showCostColumn: true,
     restored: false,
@@ -89,11 +99,42 @@ function loadInitialState(): PersistedState {
           : 0,
         note: typeof entry.note === 'string' ? entry.note : '',
         needsReview: Boolean(entry.needsReview),
+        isStalePrice: Boolean(entry.isStalePrice),
+        staleMessage: typeof entry.staleMessage === 'string' ? entry.staleMessage : undefined,
       }));
+
+    let validMaster: MaterialMasterItem[] = INITIAL_MATERIAL_MASTER.map((item) => ({ ...item }));
+    if (Array.isArray(record.materialMaster) && record.materialMaster.length > 0) {
+      const parsedMaster = record.materialMaster
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+        .map((entry, idx) => ({
+          id: typeof entry.id === 'string' && entry.id ? entry.id : `mat-restored-${idx + 1}`,
+          name: typeof entry.name === 'string' ? entry.name : '',
+          unit: typeof entry.unit === 'string' ? entry.unit : '式',
+          listPrice: Number.isFinite(Number(entry.listPrice)) ? Number(entry.listPrice) : 0,
+          discountRate: Number.isFinite(Number(entry.discountRate))
+            ? Number(entry.discountRate)
+            : 0,
+          costUnitPrice: Number.isFinite(Number(entry.costUnitPrice))
+            ? Number(entry.costUnitPrice)
+            : 0,
+          unitPrice: Number.isFinite(Number(entry.unitPrice)) ? Number(entry.unitPrice) : 0,
+          updatedAt:
+            typeof entry.updatedAt === 'string' && entry.updatedAt
+              ? entry.updatedAt
+              : getTodayIsoDate(),
+          sourceNote: typeof entry.sourceNote === 'string' ? entry.sourceNote : '',
+        }))
+        .filter((entry) => entry.name.trim().length > 0);
+      if (parsedMaster.length > 0) {
+        validMaster = parsedMaster;
+      }
+    }
 
     return {
       metadata: mergedMetadata,
       items: validItems,
+      materialMaster: validMaster,
       activePresetId:
         typeof record.activePresetId === 'string' || record.activePresetId === null
           ? record.activePresetId
@@ -119,8 +160,12 @@ export default function App() {
   const [activePresetId, setActivePresetId] = useState<string | null>(initial.activePresetId);
   const [metadata, setMetadata] = useState<EstimateMetadata>(initial.metadata);
   const [items, setItems] = useState<LineItem[]>(initial.items);
+  const [materialMaster, setMaterialMaster] = useState<MaterialMasterItem[]>(
+    initial.materialMaster
+  );
   const [showCostColumn, setShowCostColumn] = useState<boolean>(initial.showCostColumn);
   const [isLaborDrawerOpen, setIsLaborDrawerOpen] = useState<boolean>(false);
+  const [isMaterialMasterOpen, setIsMaterialMasterOpen] = useState<boolean>(false);
   const [isGuideDrawerOpen, setIsGuideDrawerOpen] = useState<boolean>(false);
   const [calcTargetItem, setCalcTargetItem] = useState<LineItem | null>(null);
   const [highlightedTarget, setHighlightedTarget] = useState<GuideTargetId | null>(null);
@@ -128,6 +173,7 @@ export default function App() {
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [generationStep, setGenerationStep] = useState<string>('');
+  const [generationSummary, setGenerationSummary] = useState<GenerationSummary | null>(null);
   const [lastGeneratedNote, setLastGeneratedNote] = useState<string | null>(
     initial.restored
       ? `前回の編集内容（${initial.metadata.projectName || '見積データ'}）をブラウザから復元しました`
@@ -154,6 +200,7 @@ export default function App() {
       const payload = JSON.stringify({
         metadata,
         items,
+        materialMaster,
         activePresetId,
         showCostColumn,
       });
@@ -161,9 +208,9 @@ export default function App() {
     } catch {
       // ignore storage quota / availability errors
     }
-  }, [metadata, items, activePresetId, showCostColumn]);
+  }, [metadata, items, materialMaster, activePresetId, showCostColumn]);
 
-  // Global ESC key handler (priority: calcTargetItem -> demoModal -> isGuideDrawerOpen -> isLaborDrawerOpen)
+  // Global ESC key handler (priority: calcTargetItem -> demoModal -> isGuideDrawerOpen -> isMaterialMasterOpen -> isLaborDrawerOpen)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -173,13 +220,15 @@ export default function App() {
         setDemoModal(null);
       } else if (isGuideDrawerOpen) {
         setIsGuideDrawerOpen(false);
+      } else if (isMaterialMasterOpen) {
+        setIsMaterialMasterOpen(false);
       } else if (isLaborDrawerOpen) {
         setIsLaborDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [calcTargetItem, demoModal, isGuideDrawerOpen, isLaborDrawerOpen]);
+  }, [calcTargetItem, demoModal, isGuideDrawerOpen, isMaterialMasterOpen, isLaborDrawerOpen]);
 
   const pushToast = useCallback(
     (title: string, message?: string, tone: ToastItem['tone'] = 'success') => {
@@ -222,12 +271,18 @@ export default function App() {
     setActivePresetId(preset.id);
     setMetadata({ ...preset.metadata });
     setItems(instantiatePresetItems(preset));
+    setMaterialMaster(INITIAL_MATERIAL_MASTER.map((item) => ({ ...item })));
+    setGenerationSummary(null);
     setShowCostColumn(true);
     setCalcTargetItem(null);
     setLastGeneratedNote(
       `初期表示: 実案件サンプル「${preset.metadata.projectName}」（72㎡ / 小計 ¥1,850,000）を読み込み済み`
     );
-    pushToast('初期状態にリセットしました', '最初のサンプル案件に戻しました。', 'info');
+    pushToast(
+      '初期状態にリセットしました',
+      'サンプル案件と資材単価マスター（初期7件）を復元しました。',
+      'info'
+    );
   }, [pushToast]);
 
   const handleApplyPreset = useCallback(
@@ -235,6 +290,7 @@ export default function App() {
       setActivePresetId(preset.id);
       setMetadata({ ...preset.metadata });
       setItems(instantiatePresetItems(preset));
+      setGenerationSummary(null);
       setLastGeneratedNote(
         `サンプル「${preset.metadata.projectName}」の条件と明細をセットしました（「AIで叩き台を生成する」でも再生成を試せます）`
       );
@@ -254,15 +310,15 @@ export default function App() {
     setGenerationStep('現場メモのキーワードと施工面積を解析中...');
 
     const t1 = window.setTimeout(() => {
-      setGenerationStep('過去実績・千葉県R8.3公共労務単価を参照して項目を構成中...');
+      setGenerationStep('過去実績・千葉県R8.3公共労務単価・資材単価マスターと突合中...');
     }, 450);
 
     const t2 = window.setTimeout(() => {
-      setGenerationStep('目安数量と社内原価目安を算出中...');
+      setGenerationStep('目安数量・単価更新日（90日超判定）・社内原価目安を算出中...');
     }, 880);
 
     const t3 = window.setTimeout(() => {
-      const result = generateMockDraftFromInput(metadata);
+      const result = generateMockDraftFromInput(metadata, materialMaster);
       setItems(result.items);
       setMetadata((prev) => ({
         ...prev,
@@ -272,23 +328,37 @@ export default function App() {
         discount: result.discount,
       }));
       setLastGeneratedNote(result.matchedLabel);
+      setGenerationSummary(result.summary);
       setIsGenerating(false);
       setGenerationStep('');
 
-      const unpriced = result.items.filter((item) => item.unitPrice <= 0).length;
-      if (unpriced > 0) {
+      const unpriced = result.summary.unpricedCount;
+      const stale = result.summary.staleMasterCount;
+      const applied = result.summary.appliedMasterCount;
+
+      if (unpriced > 0 || stale > 0) {
+        const notes: string[] = [];
+        if (applied > 0) notes.push(`マスター反映 ${applied}件`);
+        if (stale > 0) notes.push(`90日超・要再確認 ${stale}件`);
+        if (unpriced > 0) notes.push(`単価未入力（¥0） ${unpriced}件`);
         pushToast(
           'AI叩き台を生成しました',
-          `単価未入力（黄色ハイライト）が ${unpriced} 件あります。最新単価を入力して確定してください。`,
+          `${notes.join(' / ')}。黄色ハイライト行をご確認ください。`,
           'warning'
         );
       } else {
-        pushToast('AI叩き台を生成しました', result.matchedLabel, 'success');
+        pushToast(
+          'AI叩き台を生成しました',
+          applied > 0
+            ? `${result.matchedLabel}（単価マスター ${applied}件反映）`
+            : result.matchedLabel,
+          'success'
+        );
       }
     }, 1250);
 
     timersRef.current.push(t1, t2, t3);
-  }, [isGenerating, metadata, pushToast]);
+  }, [isGenerating, materialMaster, metadata, pushToast]);
 
   const handleUpdateItem = useCallback((id: string, patch: Partial<LineItem>) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
@@ -299,7 +369,14 @@ export default function App() {
       setItems((prev) =>
         prev.map((item) =>
           item.id === itemId
-            ? { ...item, unitPrice, costUnitPrice, needsReview: false }
+            ? {
+                ...item,
+                unitPrice,
+                costUnitPrice,
+                needsReview: false,
+                isStalePrice: false,
+                staleMessage: undefined,
+              }
             : item
         )
       );
@@ -349,6 +426,117 @@ export default function App() {
         `${rate.name} ${formatYen(rate.unitPrice)} / ${rate.unit}（原価 ${formatYen(rate.defaultCostUnitPrice)}）`,
         'success'
       );
+    },
+    [pushToast]
+  );
+
+  const handleAddMaterialFromMaster = useCallback(
+    (master: MaterialMasterItem) => {
+      const isStale = isMasterPriceStale(master.updatedAt);
+      const newItem: LineItem = {
+        id: createId('mat-line'),
+        name: master.name,
+        quantity: 1,
+        unit: master.unit,
+        unitPrice: master.unitPrice,
+        costUnitPrice: master.costUnitPrice,
+        note: isStale
+          ? `単価マスター参照（${master.updatedAt}・90日超要確認）`
+          : `単価マスター参照（${master.updatedAt}）`,
+        needsReview: isStale,
+        isStalePrice: isStale,
+        staleMessage: isStale
+          ? '単価更新から90日以上経過（最新仕入値を確認してください）'
+          : undefined,
+      };
+      setItems((prev) => [...prev, newItem]);
+      setIsMaterialMasterOpen(false);
+      setViewMode('editor');
+
+      if (isStale) {
+        pushToast(
+          '資材を明細に追加しました（90日超・要確認）',
+          `${master.name} は更新から90日以上経過しています。最新単価を確認してください。`,
+          'warning'
+        );
+      } else {
+        pushToast(
+          '資材を明細に追加しました',
+          `${master.name} ${formatYen(master.unitPrice)} / ${master.unit}（仕入 ${formatYen(master.costUnitPrice)}）`,
+          'success'
+        );
+      }
+    },
+    [pushToast]
+  );
+
+  const handleApplyMasterRevisions = useCallback(
+    (candidates: PriceRevisionCandidate[]) => {
+      if (candidates.length === 0) return;
+      const today = getTodayIsoDate();
+      let updatedCount = 0;
+      let addedCount = 0;
+
+      setMaterialMaster((prev) => {
+        const next = [...prev];
+        for (const cand of candidates) {
+          if (cand.matchedMasterId) {
+            const idx = next.findIndex((item) => item.id === cand.matchedMasterId);
+            if (idx !== -1) {
+              updatedCount += 1;
+              next[idx] = {
+                ...next[idx],
+                listPrice: cand.newListPrice,
+                discountRate: cand.discountRate,
+                costUnitPrice: cand.newCostUnitPrice,
+                unitPrice: cand.newUnitPrice,
+                updatedAt: today,
+                sourceNote: `AI改定取込（適用: ${cand.effectiveDate}）`,
+              };
+              continue;
+            }
+          }
+          addedCount += 1;
+          next.unshift({
+            id: createId('mat'),
+            name: cand.name,
+            unit: cand.unit,
+            listPrice: cand.newListPrice,
+            discountRate: cand.discountRate,
+            costUnitPrice: cand.newCostUnitPrice,
+            unitPrice: cand.newUnitPrice,
+            updatedAt: today,
+            sourceNote: `AI新規取込（適用: ${cand.effectiveDate}）`,
+          });
+        }
+        return next;
+      });
+
+      const details: string[] = [];
+      if (updatedCount > 0) details.push(`更新 ${updatedCount}件`);
+      if (addedCount > 0) details.push(`新規追加 ${addedCount}件`);
+      pushToast(
+        '資材単価マスターへ反映しました',
+        `${details.join(' / ')}（更新日: ${today}）`,
+        'success'
+      );
+    },
+    [pushToast]
+  );
+
+  const handleUpdateMasterItem = useCallback(
+    (id: string, patch: Partial<MaterialMasterItem>) => {
+      setMaterialMaster((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+      );
+    },
+    []
+  );
+
+  const handleAddMasterItem = useCallback(
+    (newItem: Omit<MaterialMasterItem, 'id'>) => {
+      setMaterialMaster((prev) => [{ ...newItem, id: createId('mat') }, ...prev]);
+      pushToast('資材をマスターに追加しました', newItem.name, 'success');
     },
     [pushToast]
   );
@@ -426,6 +614,11 @@ export default function App() {
     (target: GuideTargetId) => {
       if (target === 'labor-rates') {
         setIsLaborDrawerOpen(true);
+        return;
+      }
+
+      if (target === 'material-master') {
+        setIsMaterialMasterOpen(true);
         return;
       }
 
@@ -517,6 +710,15 @@ export default function App() {
           return;
         }
 
+        if (target === 'ai-logic') {
+          document.getElementById('section-ai-logic')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
+          triggerHighlight('ai-logic');
+          return;
+        }
+
         document.getElementById('section-input')?.scrollIntoView({
           behavior: 'smooth',
           block: 'start',
@@ -561,6 +763,13 @@ export default function App() {
               className="py-1 border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               公共労務単価
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMaterialMasterOpen(true)}
+              className="py-1 border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              資材単価マスター
             </button>
             <button
               type="button"
@@ -639,6 +848,14 @@ export default function App() {
               <span>公共単価表</span>
             </button>
             <button
+              type="button"
+              onClick={() => setIsMaterialMasterOpen(true)}
+              className="md:hidden inline-flex items-center gap-1 text-xs font-semibold text-forest-800 hover:text-forest-950 underline cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <PackageSearch className="w-3.5 h-3.5" />
+              <span>資材単価マスター</span>
+            </button>
+            <button
               id="demo-reset-btn"
               type="button"
               onClick={handleResetToDefault}
@@ -676,6 +893,7 @@ export default function App() {
                 isGenerating={isGenerating}
                 generationStep={generationStep}
                 lastGeneratedNote={lastGeneratedNote}
+                generationSummary={generationSummary}
                 onChangeMetadata={handleChangeMetadata}
                 onApplyPreset={handleApplyPreset}
                 onGenerateDraft={handleGenerateDraft}
@@ -696,6 +914,7 @@ export default function App() {
                 onChangeMetadata={handleChangeMetadata}
                 onRoundDownTo1000={handleRoundDownTo1000}
                 onOpenPriceCalc={(item) => setCalcTargetItem(item)}
+                onOpenMaterialMaster={() => setIsMaterialMasterOpen(true)}
                 highlightedTarget={highlightedTarget}
               />
 
@@ -787,6 +1006,18 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Material Master Drawer */}
+      <MaterialMasterDrawer
+        isOpen={isMaterialMasterOpen}
+        onClose={() => setIsMaterialMasterOpen(false)}
+        items={materialMaster}
+        onApplyRevisions={handleApplyMasterRevisions}
+        onAddLineItem={handleAddMaterialFromMaster}
+        onUpdateMasterItem={handleUpdateMasterItem}
+        onAddMasterItem={handleAddMasterItem}
+        onNotify={pushToast}
+      />
 
       {/* Guide & Issues Drawer */}
       <GuideDrawer

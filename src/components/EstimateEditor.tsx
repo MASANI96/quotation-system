@@ -1,4 +1,13 @@
-import { Plus, Trash2, Eye, EyeOff, AlertTriangle, AlertOctagon, Calculator } from 'lucide-react';
+import {
+  Plus,
+  Trash2,
+  Eye,
+  EyeOff,
+  AlertTriangle,
+  AlertOctagon,
+  Calculator,
+  PackageSearch,
+} from 'lucide-react';
 import { EstimateMetadata, EstimateTotals, LineItem } from '../types/estimate';
 import { UNIT_OPTIONS } from '../data/samples';
 import { formatYen } from '../utils/calc';
@@ -15,6 +24,7 @@ interface EstimateEditorProps {
   onChangeMetadata: (patch: Partial<EstimateMetadata>) => void;
   onRoundDownTo1000: () => void;
   onOpenPriceCalc: (item: LineItem) => void;
+  onOpenMaterialMaster: () => void;
   highlightedTarget?: string | null;
 }
 
@@ -32,6 +42,7 @@ export function EstimateEditor({
   onChangeMetadata,
   onRoundDownTo1000,
   onOpenPriceCalc,
+  onOpenMaterialMaster,
   highlightedTarget,
 }: EstimateEditorProps) {
   const handleOverheadModeChange = (mode: 'rate' | 'amount') => {
@@ -69,6 +80,15 @@ export function EstimateEditor({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={onOpenMaterialMaster}
+            className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-forest-900 bg-forest-50 hover:bg-forest-100 border border-forest-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <PackageSearch className="w-3.5 h-3.5 text-forest-700" />
+            <span>単価マスター参照</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleCostColumn}
             className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 bg-[#f4f6f4] hover:bg-slate-200/70 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
@@ -97,13 +117,21 @@ export function EstimateEditor({
       </div>
 
       {/* Compact Warning Strips */}
-      {(totals.unpricedCount > 0 || totals.isOverScopeLimit) && (
+      {(totals.unpricedCount > 0 || totals.staleCount > 0 || totals.isOverScopeLimit) && (
         <div className="px-5 py-2.5 border-b border-slate-100 bg-white space-y-2">
           {totals.unpricedCount > 0 && (
             <div className="px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg flex items-center gap-2 text-xs font-medium text-amber-900">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
                 単価未入力（¥0）の行が {totals.unpricedCount} 件あります。黄色ハイライト行に単価を入力してください。
+              </span>
+            </div>
+          )}
+          {totals.staleCount > 0 && (
+            <div className="px-3 py-2 bg-amber-50 border border-amber-300 rounded-lg flex items-center gap-2 text-xs font-medium text-amber-950">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>
+                単価更新から90日以上経過している行が {totals.staleCount} 件あります。黄色ハイライトの単価を再確認してください。
               </span>
             </div>
           )}
@@ -168,12 +196,14 @@ export function EstimateEditor({
                     (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)
                   );
                   const isUnpriced = (Number(item.unitPrice) || 0) <= 0;
+                  const isStale = Boolean(item.isStalePrice);
+                  const needsHighlight = isUnpriced || isStale;
 
                   return (
                     <tr
                       key={item.id}
                       className={`transition-colors ${
-                        isUnpriced
+                        needsHighlight
                           ? 'bg-amber-50/80 hover:bg-amber-50'
                           : 'hover:bg-[#f8faf8]'
                       }`}
@@ -193,6 +223,15 @@ export function EstimateEditor({
                           <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800">
                             <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
                             <span>単価要確認（見積単価を入力してください）</span>
+                          </p>
+                        )}
+                        {!isUnpriced && isStale && (
+                          <p
+                            className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-amber-900"
+                            title={item.staleMessage}
+                          >
+                            <AlertTriangle className="w-3 h-3 text-amber-700 shrink-0" />
+                            <span>90日超の旧単価（要再確認）</span>
                           </p>
                         )}
                       </td>
@@ -230,10 +269,12 @@ export function EstimateEditor({
                             onUpdateItem(item.id, {
                               unitPrice: e.target.value === '' ? 0 : Number(e.target.value),
                               needsReview: Number(e.target.value) <= 0,
+                              isStalePrice: false,
+                              staleMessage: undefined,
                             })
                           }
                           className={`w-full h-9 px-2 text-xs font-mono tabular-nums text-right border rounded-md focus:outline-none ${
-                            isUnpriced
+                            isUnpriced || isStale
                               ? 'bg-white border-amber-400 text-amber-900 placeholder:text-amber-600/80 focus:border-amber-600'
                               : 'bg-white/90 border-slate-200 focus:border-forest-700 focus:bg-white'
                           }`}
@@ -253,6 +294,8 @@ export function EstimateEditor({
                             onChange={(e) =>
                               onUpdateItem(item.id, {
                                 costUnitPrice: e.target.value === '' ? 0 : Number(e.target.value),
+                                isStalePrice: false,
+                                staleMessage: undefined,
                               })
                             }
                             className="w-full h-9 px-2 text-xs font-mono tabular-nums text-right bg-forest-50/50 border border-forest-200/80 rounded-md focus:border-forest-700 focus:bg-white focus:outline-none"
@@ -304,11 +347,13 @@ export function EstimateEditor({
                 (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)
               );
               const isUnpriced = (Number(item.unitPrice) || 0) <= 0;
+              const isStale = Boolean(item.isStalePrice);
+              const needsHighlight = isUnpriced || isStale;
 
               return (
                 <div
                   key={item.id}
-                  className={`p-4 space-y-3 ${isUnpriced ? 'bg-amber-50/80' : 'bg-white'}`}
+                  className={`p-4 space-y-3 ${needsHighlight ? 'bg-amber-50/80' : 'bg-white'}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -337,6 +382,15 @@ export function EstimateEditor({
                     <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800">
                       <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                       <span>単価要確認（見積単価を入力してください）</span>
+                    </p>
+                  )}
+                  {!isUnpriced && isStale && (
+                    <p
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-900"
+                      title={item.staleMessage}
+                    >
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                      <span>90日超の旧単価（要再確認）</span>
                     </p>
                   )}
 
@@ -384,10 +438,12 @@ export function EstimateEditor({
                           onUpdateItem(item.id, {
                             unitPrice: e.target.value === '' ? 0 : Number(e.target.value),
                             needsReview: Number(e.target.value) <= 0,
+                            isStalePrice: false,
+                            staleMessage: undefined,
                           })
                         }
                         className={`w-full h-10 px-2 text-sm font-mono tabular-nums text-right border rounded-md focus:outline-none ${
-                          isUnpriced
+                          isUnpriced || isStale
                             ? 'bg-white border-amber-400 text-amber-900 placeholder:text-amber-600/80'
                             : 'bg-white border-slate-200 focus:border-forest-700'
                         }`}
@@ -410,6 +466,8 @@ export function EstimateEditor({
                           onChange={(e) =>
                             onUpdateItem(item.id, {
                               costUnitPrice: e.target.value === '' ? 0 : Number(e.target.value),
+                              isStalePrice: false,
+                              staleMessage: undefined,
                             })
                           }
                           className="w-full h-10 px-2 text-sm font-mono tabular-nums text-right bg-forest-50/50 border border-forest-200 rounded-md focus:border-forest-700 focus:bg-white focus:outline-none"
