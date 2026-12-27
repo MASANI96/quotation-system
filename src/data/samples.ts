@@ -5,70 +5,78 @@ export const UNIT_OPTIONS = ['㎡', '式', '人工', '袋', '巻', '個', 'セ�
 
 export const PUBLIC_LABOR_RATES: LaborRateItem[] = [
   {
-    id: 'chiba-landscaper',
-    name: '造園工',
-    category: '千葉県公共単価',
-    source: '令和7年3月適用 千葉県公共工事労務基礎単価表',
-    unitPrice: 26800,
+    id: 'chiba-general-civil',
+    name: '一般土木作業員（普通作業員）',
+    category: '千葉県公共単価（R8.3）',
+    source: '令和8年3月適用 千葉県公共工事設計労務単価（公式職種名: 普通作業員）',
+    unitPrice: 25500,
     defaultCostUnitPrice: 18000,
     unit: '人工',
-    note: '千葉県R7.3公共単価参照',
+    note: '千葉県R8.3公共単価（普通作業員）',
+    history: [
+      { year: 'R4', price: 21100 },
+      { year: 'R5', price: 22600 },
+      { year: 'R6', price: 23900 },
+      { year: 'R7', price: 25100 },
+      { year: 'R8', price: 25500 },
+    ],
+  },
+  {
+    id: 'chiba-landscaper',
+    name: '造園工',
+    category: '千葉県公共単価（R8.3）',
+    source: '令和8年3月適用 千葉県公共工事設計労務単価',
+    unitPrice: 27600,
+    defaultCostUnitPrice: 18000,
+    unit: '人工',
+    note: '千葉県R8.3公共単価（造園工）',
     history: [
       { year: 'R4', price: 22000 },
       { year: 'R5', price: 23800 },
       { year: 'R6', price: 25800 },
       { year: 'R7', price: 26800 },
+      { year: 'R8', price: 27600 },
     ],
   },
   {
     id: 'internal-standard',
     name: '社内標準 労務単価',
     category: '社内目安',
-    source: '現行基準（社内原価 ¥18,000 / 人工）',
+    source: '現行基準（社内原価 ¥18,000 / 人工、見積 ¥25,000〜25,500）',
     unitPrice: 25500,
     defaultCostUnitPrice: 18000,
     unit: '人工',
     note: '社内標準労務単価（現行目安）',
   },
   {
-    id: 'mlit-general',
-    name: '普通作業員',
-    category: '国交省全国平均',
-    source: '令和7年3月 国土交通省全国平均値',
-    unitPrice: 22938,
-    defaultCostUnitPrice: 18000,
-    unit: '人工',
-    note: '国交省R7.3全国平均参照',
-  },
-  {
-    id: 'mlit-special',
+    id: 'chiba-special',
     name: '特殊作業員',
-    category: '国交省全国平均',
-    source: '令和7年3月 国土交通省全国平均値',
-    unitPrice: 27035,
+    category: '千葉県公共単価（R8.3）',
+    source: '令和8年3月適用 千葉県公共工事設計労務単価',
+    unitPrice: 30000,
     defaultCostUnitPrice: 18000,
     unit: '人工',
-    note: '国交省R7.3全国平均参照',
+    note: '千葉県R8.3公共単価（特殊作業員）',
   },
   {
-    id: 'mlit-light',
+    id: 'chiba-light',
     name: '軽作業員',
-    category: '国交省全国平均',
-    source: '令和7年3月 国土交通省全国平均値',
-    unitPrice: 18137,
+    category: '千葉県公共単価（R8.3）',
+    source: '令和8年3月適用 千葉県公共工事設計労務単価',
+    unitPrice: 17900,
     defaultCostUnitPrice: 13500,
     unit: '人工',
-    note: '国交省R7.3全国平均参照',
+    note: '千葉県R8.3公共単価（軽作業員）',
   },
   {
-    id: 'mlit-driver',
+    id: 'chiba-driver',
     name: '運転手（一般）',
-    category: '国交省全国平均',
-    source: '令和7年3月 国土交通省全国平均値',
-    unitPrice: 24605,
+    category: '千葉県公共単価（R8.3）',
+    source: '令和8年3月適用 千葉県公共工事設計労務単価',
+    unitPrice: 27200,
     defaultCostUnitPrice: 18000,
     unit: '人工',
-    note: '国交省R7.3全国平均参照',
+    note: '千葉県R8.3公共単価（運転手・一般）',
   },
 ];
 
@@ -80,6 +88,7 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     areaLabel: '72㎡ · 材工ベース',
     metadata: {
       customerName: '学校法人光学園 ひかり幼稚園',
+      honorific: '御中',
       projectName: '人工芝敷設工事',
       areaSqm: 72,
       memo: '幼稚園の園庭72㎡に人工芝を敷設。既存表土すき取り、真砂土による不陸補修、スーパーガンコマ・ザバーン136G防草シートあり。端部はアルミエッジフォルテ20で仕上げ。',
@@ -183,6 +192,7 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     areaLabel: '34㎡ · 材工ベース',
     metadata: {
       customerName: 'DOGRUN & CAFE NIKOMARU',
+      honorific: '御中',
       projectName: '陥没箇所復旧工事',
       areaSqm: 34,
       memo: 'ドッグラン内の陥没箇所34㎡を復旧。既設高麗芝を切り出して再利用し、客土補充・転圧後に張戻し。メッシュフェンス脱着および基礎ブロックかさ上げ（固まる砂使用）を含む。',
@@ -246,6 +256,7 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     areaLabel: '5人工 · 人工ベース',
     metadata: {
       customerName: '株式会社〇〇物流 柏センター',
+      honorific: '御中',
       projectName: '構内緑地 除草・剪定作業',
       areaSqm: 120,
       memo: '構内駐車場周囲および外周緑地の除草・低木剪定。2名〜3名体制を想定し、発生材は2tダンプ1台分で搬出・処分。公共労務単価を基準に算出。',
@@ -256,17 +267,17 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
       quoteNotes: '・作業当日は車両駐車スペースの確保をお願いいたします。\n・発生材が予定量を超過した場合は実費精算とさせていただきます。',
       overheadMode: 'rate',
       overheadRate: 15,
-      overheadAmount: 27750,
+      overheadAmount: 26775,
       discount: 0,
     },
     items: [
       {
-        name: '除草・剪定作業（造園工）',
+        name: '除草・剪定作業（一般土木作業員）',
         quantity: 5,
         unit: '人工',
-        unitPrice: 26800,
+        unitPrice: 25500,
         costUnitPrice: 18000,
-        note: '千葉県R7.3公共単価参照',
+        note: '千葉県R8.3公共単価（普通作業員）参照',
       },
       {
         name: '発生材処分・運搬費',
@@ -331,12 +342,14 @@ export function generateMockDraftFromInput(metadata: EstimateMetadata): {
     const workers = Math.max(2, Math.ceil(area / 40));
     generated.push({
       id: createId('ai'),
-      name: text.includes('伐採') ? '伐採・剪定作業（造園工）' : '除草・剪定作業（造園工）',
+      name: text.includes('伐採')
+        ? '伐採・剪定作業（一般土木作業員）'
+        : '除草・剪定作業（一般土木作業員）',
       quantity: workers,
       unit: '人工',
-      unitPrice: 26800,
+      unitPrice: 25500,
       costUnitPrice: 18000,
-      note: '千葉県R7.3公共単価参照',
+      note: '千葉県R8.3公共単価（普通作業員）参照',
     });
 
     if (text.includes('伐採') || text.includes('高木')) {
@@ -346,9 +359,9 @@ export function generateMockDraftFromInput(metadata: EstimateMetadata): {
         name: '高木伐採・玉切り作業補助（特殊作業員）',
         quantity: 2,
         unit: '人工',
-        unitPrice: 27035,
+        unitPrice: 30000,
         costUnitPrice: 18000,
-        note: '国交省R7.3全国平均参照',
+        note: '千葉県R8.3公共単価（特殊作業員）参照',
       });
       generated.push({
         id: createId('ai'),
@@ -366,12 +379,12 @@ export function generateMockDraftFromInput(metadata: EstimateMetadata): {
       matchedKeywords.push('草刈・芝');
       generated.push({
         id: createId('ai'),
-        name: '刈草集積・清掃補助（普通作業員）',
+        name: '刈草集積・清掃補助（一般土木作業員）',
         quantity: Math.max(1, Math.floor(workers / 2)),
         unit: '人工',
-        unitPrice: 22938,
+        unitPrice: 25500,
         costUnitPrice: 18000,
-        note: '国交省R7.3全国平均参照',
+        note: '千葉県R8.3公共単価（普通作業員）参照',
       });
     }
 
@@ -503,9 +516,9 @@ export function generateMockDraftFromInput(metadata: EstimateMetadata): {
         name: '伐採・剪定作業（造園工）',
         quantity: Math.max(2, Math.ceil(area / 35)),
         unit: '人工',
-        unitPrice: 26800,
+        unitPrice: 27600,
         costUnitPrice: 18000,
-        note: '千葉県R7.3公共単価参照',
+        note: '千葉県R8.3公共単価（造園工）参照',
       },
       {
         id: createId('ai'),
@@ -524,12 +537,12 @@ export function generateMockDraftFromInput(metadata: EstimateMetadata): {
     matchedKeywords.push('除草');
     generated.push({
       id: createId('ai'),
-      name: '除草・刈払作業（造園工）',
+      name: '除草・刈払作業（一般土木作業員）',
       quantity: Math.max(1, Math.ceil(area / 50)),
       unit: '人工',
-      unitPrice: 26800,
+      unitPrice: 25500,
       costUnitPrice: 18000,
-      note: '千葉県R7.3公共単価参照',
+      note: '千葉県R8.3公共単価（普通作業員）参照',
     });
   }
 
@@ -601,9 +614,9 @@ export function generateMockDraftFromInput(metadata: EstimateMetadata): {
         name: '造園施工工数（造園工）',
         quantity: Math.max(2, Math.ceil(area / 30)),
         unit: '人工',
-        unitPrice: 26800,
+        unitPrice: 27600,
         costUnitPrice: 18000,
-        note: '千葉県R7.3公共単価参照',
+        note: '千葉県R8.3公共単価（造園工）参照',
       },
       {
         id: createId('ai'),

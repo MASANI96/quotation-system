@@ -19,9 +19,13 @@ export function getTodayJapaneseDate(): string {
 }
 
 export function getMarginStatus(subtotal: number, marginPercent: number): MarginStatus {
-  if (subtotal <= 0) return 'empty';
-  if (marginPercent >= 50) return 'ok';
-  if (marginPercent >= 30) return 'warning';
+  if (!Number.isFinite(subtotal) || subtotal <= 0) return 'empty';
+  const safeMargin = Number.isFinite(marginPercent) ? marginPercent : 0;
+  if (subtotal < 100000) {
+    return safeMargin >= 10 ? 'small_ok' : 'danger';
+  }
+  if (safeMargin >= 50) return 'ok';
+  if (safeMargin >= 30) return 'warning';
   return 'danger';
 }
 
@@ -52,6 +56,8 @@ export function calculateEstimateTotals(
   const marginPercent = subtotal > 0 ? (grossProfit / subtotal) * 100 : 0;
   const marginStatus = getMarginStatus(subtotal, marginPercent);
   const unpricedCount = items.filter((item) => (Number(item.unitPrice) || 0) <= 0).length;
+  const isSmallProject = subtotal > 0 && subtotal < 100000;
+  const isOverScopeLimit = total > 3000000;
 
   return {
     lineSubtotal,
@@ -65,7 +71,36 @@ export function calculateEstimateTotals(
     marginPercent,
     marginStatus,
     unpricedCount,
+    isSmallProject,
+    isOverScopeLimit,
   };
+}
+
+export function calculateCostFromListPrice(
+  listPrice: number,
+  discountRatePercent: number
+): number {
+  const safeList = Number(listPrice);
+  const safeRate = Number(discountRatePercent);
+  if (!Number.isFinite(safeList) || !Number.isFinite(safeRate)) return 0;
+  if (safeList <= 0 || safeRate <= 0) return 0;
+  return Math.round(safeList * (safeRate / 100));
+}
+
+export function calculateSellingPriceFromCost(
+  costUnitPrice: number,
+  targetMarginPercent: number,
+  roundUnit: 1 | 100 | 1000 = 1
+): number {
+  const safeCost = Number(costUnitPrice);
+  const safeMarginInput = Number(targetMarginPercent);
+  if (!Number.isFinite(safeCost) || safeCost <= 0) return 0;
+  const clampedInput = Number.isFinite(safeMarginInput) ? safeMarginInput : 0;
+  const safeMargin = Math.min(99, Math.max(0, clampedInput));
+  const rawPrice = safeCost / (1 - safeMargin / 100);
+  if (!Number.isFinite(rawPrice)) return 0;
+  if (roundUnit === 1) return Math.round(rawPrice);
+  return Math.ceil(rawPrice / roundUnit) * roundUnit;
 }
 
 export function calculateRoundDownDiscountTo1000(

@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, FileText, X, FileDown, TableProperties } from 'lucide-react';
+import {
+  BookOpen,
+  BookOpenCheck,
+  FileText,
+  X,
+  FileDown,
+  TableProperties,
+  RotateCcw,
+} from 'lucide-react';
 import {
   DemoModalContent,
   EstimateMetadata,
@@ -26,23 +34,101 @@ import { LaborRatePanel } from './components/LaborRatePanel';
 import { QuotePreview } from './components/QuotePreview';
 import { ToastStack } from './components/Toast';
 import { DemoNoticeModal } from './components/DemoNoticeModal';
+import { GuideDrawer } from './components/GuideDrawer';
+import { PriceCalculatorModal } from './components/PriceCalculatorModal';
 
 type ViewMode = 'editor' | 'preview';
 
+const STORAGE_KEY = 'greentech_estimate_demo_v1';
+
+interface PersistedState {
+  metadata: EstimateMetadata;
+  items: LineItem[];
+  activePresetId: string | null;
+  showCostColumn: boolean;
+  restored: boolean;
+}
+
+function loadInitialState(): PersistedState {
+  const initialPreset = SAMPLE_PRESETS[0];
+  const fallback: PersistedState = {
+    metadata: { ...initialPreset.metadata },
+    items: instantiatePresetItems(initialPreset),
+    activePresetId: initialPreset.id,
+    showCostColumn: true,
+    restored: false,
+  };
+
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return fallback;
+    const record = parsed as Record<string, unknown>;
+    if (!record.metadata || typeof record.metadata !== 'object') return fallback;
+    if (!Array.isArray(record.items)) return fallback;
+
+    const meta = record.metadata as Partial<EstimateMetadata>;
+    const mergedMetadata: EstimateMetadata = {
+      ...initialPreset.metadata,
+      ...meta,
+      honorific: meta.honorific === '様' ? '様' : '御中',
+    };
+
+    const validItems: LineItem[] = record.items
+      .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+      .map((entry, idx) => ({
+        id: typeof entry.id === 'string' && entry.id ? entry.id : `restored-${idx + 1}`,
+        name: typeof entry.name === 'string' ? entry.name : '',
+        quantity: Number.isFinite(Number(entry.quantity)) ? Number(entry.quantity) : 0,
+        unit: typeof entry.unit === 'string' ? entry.unit : '式',
+        unitPrice: Number.isFinite(Number(entry.unitPrice)) ? Number(entry.unitPrice) : 0,
+        costUnitPrice: Number.isFinite(Number(entry.costUnitPrice))
+          ? Number(entry.costUnitPrice)
+          : 0,
+        note: typeof entry.note === 'string' ? entry.note : '',
+        needsReview: Boolean(entry.needsReview),
+      }));
+
+    return {
+      metadata: mergedMetadata,
+      items: validItems,
+      activePresetId:
+        typeof record.activePresetId === 'string' || record.activePresetId === null
+          ? record.activePresetId
+          : null,
+      showCostColumn:
+        typeof record.showCostColumn === 'boolean' ? record.showCostColumn : true,
+      restored: true,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export default function App() {
+  const initialStateRef = useRef<PersistedState | null>(null);
+  if (initialStateRef.current === null) {
+    initialStateRef.current = loadInitialState();
+  }
+  const initial = initialStateRef.current;
   const initialPreset = SAMPLE_PRESETS[0];
 
   const [viewMode, setViewMode] = useState<ViewMode>('editor');
-  const [activePresetId, setActivePresetId] = useState<string | null>(initialPreset.id);
-  const [metadata, setMetadata] = useState<EstimateMetadata>({ ...initialPreset.metadata });
-  const [items, setItems] = useState<LineItem[]>(() => instantiatePresetItems(initialPreset));
-  const [showCostColumn, setShowCostColumn] = useState<boolean>(true);
+  const [activePresetId, setActivePresetId] = useState<string | null>(initial.activePresetId);
+  const [metadata, setMetadata] = useState<EstimateMetadata>(initial.metadata);
+  const [items, setItems] = useState<LineItem[]>(initial.items);
+  const [showCostColumn, setShowCostColumn] = useState<boolean>(initial.showCostColumn);
   const [isLaborDrawerOpen, setIsLaborDrawerOpen] = useState<boolean>(false);
+  const [isGuideDrawerOpen, setIsGuideDrawerOpen] = useState<boolean>(false);
+  const [calcTargetItem, setCalcTargetItem] = useState<LineItem | null>(null);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [generationStep, setGenerationStep] = useState<string>('');
   const [lastGeneratedNote, setLastGeneratedNote] = useState<string | null>(
-    `初期表示: 実案件サンプル「${initialPreset.metadata.projectName}」（72㎡ / 小計 ¥1,850,000）を読み込み済み`
+    initial.restored
+      ? `前回の編集内容（${initial.metadata.projectName || '見積データ'}）をブラウザから復元しました`
+      : `初期表示: 実案件サンプル「${initialPreset.metadata.projectName}」（72㎡ / 小計 ¥1,850,000）を読み込み済み`
   );
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -55,6 +141,39 @@ export default function App() {
       timersRef.current = [];
     };
   }, []);
+
+  // Auto-save to localStorage
+  useEffect(() => {
+    try {
+      const payload = JSON.stringify({
+        metadata,
+        items,
+        activePresetId,
+        showCostColumn,
+      });
+      window.localStorage.setItem(STORAGE_KEY, payload);
+    } catch {
+      // ignore storage quota / availability errors
+    }
+  }, [metadata, items, activePresetId, showCostColumn]);
+
+  // Global ESC key handler (priority: calcTargetItem -> demoModal -> isGuideDrawerOpen -> isLaborDrawerOpen)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (calcTargetItem) {
+        setCalcTargetItem(null);
+      } else if (demoModal) {
+        setDemoModal(null);
+      } else if (isGuideDrawerOpen) {
+        setIsGuideDrawerOpen(false);
+      } else if (isLaborDrawerOpen) {
+        setIsLaborDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [calcTargetItem, demoModal, isGuideDrawerOpen, isLaborDrawerOpen]);
 
   const pushToast = useCallback(
     (title: string, message?: string, tone: ToastItem['tone'] = 'success') => {
@@ -78,6 +197,33 @@ export default function App() {
     setMetadata((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const handleAppendMemo = useCallback((text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setMetadata((prev) => ({
+      ...prev,
+      memo: prev.memo.trim() ? `${prev.memo.trimEnd()}\n${trimmed}` : trimmed,
+    }));
+  }, []);
+
+  const handleResetToDefault = useCallback(() => {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    const preset = SAMPLE_PRESETS[0];
+    setActivePresetId(preset.id);
+    setMetadata({ ...preset.metadata });
+    setItems(instantiatePresetItems(preset));
+    setShowCostColumn(true);
+    setCalcTargetItem(null);
+    setLastGeneratedNote(
+      `初期表示: 実案件サンプル「${preset.metadata.projectName}」（72㎡ / 小計 ¥1,850,000）を読み込み済み`
+    );
+    pushToast('初期状態にリセットしました', '最初のサンプル案件に戻しました。', 'info');
+  }, [pushToast]);
+
   const handleApplyPreset = useCallback(
     (preset: SamplePreset) => {
       setActivePresetId(preset.id);
@@ -86,7 +232,11 @@ export default function App() {
       setLastGeneratedNote(
         `サンプル「${preset.metadata.projectName}」の条件と明細をセットしました（「AIで叩き台を生成する」でも再生成を試せます）`
       );
-      pushToast('サンプル条件を読み込みました', `${preset.metadata.customerName} / ${preset.metadata.projectName}`, 'info');
+      pushToast(
+        'サンプル条件を読み込みました',
+        `${preset.metadata.customerName} / ${preset.metadata.projectName}`,
+        'info'
+      );
     },
     [pushToast]
   );
@@ -98,7 +248,7 @@ export default function App() {
     setGenerationStep('現場メモのキーワードと施工面積を解析中...');
 
     const t1 = window.setTimeout(() => {
-      setGenerationStep('過去実績・千葉県R7.3公共労務単価を参照して項目を構成中...');
+      setGenerationStep('過去実績・千葉県R8.3公共労務単価を参照して項目を構成中...');
     }, 450);
 
     const t2 = window.setTimeout(() => {
@@ -137,6 +287,25 @@ export default function App() {
   const handleUpdateItem = useCallback((id: string, patch: Partial<LineItem>) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   }, []);
+
+  const handleApplyCalculatedPrice = useCallback(
+    (itemId: string, unitPrice: number, costUnitPrice: number) => {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === itemId
+            ? { ...item, unitPrice, costUnitPrice, needsReview: false }
+            : item
+        )
+      );
+      setCalcTargetItem(null);
+      pushToast(
+        '逆算した単価を明細に反映しました',
+        `見積単価 ${formatYen(unitPrice)} / 想定原価 ${formatYen(costUnitPrice)}`,
+        'success'
+      );
+    },
+    [pushToast]
+  );
 
   const handleAddItem = useCallback(() => {
     const newItem: LineItem = {
@@ -225,6 +394,13 @@ export default function App() {
   }, [metadata.projectName, totals.marginPercent, totals.total, totals.totalCost, pushToast]);
 
   const openPreview = () => {
+    if (totals.unpricedCount > 0) {
+      pushToast(
+        '単価未入力の行が残っています',
+        `単価未入力（¥0）の行が ${totals.unpricedCount} 件あります。プレビュー画面の上部にも警告を表示しています。`,
+        'warning'
+      );
+    }
     setViewMode('preview');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -233,18 +409,18 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#f4f6f4] text-[#141e18]">
       {/* Strict 3-Zone Top Bar */}
       <header className="no-print sticky top-0 z-30 bg-white border-b border-[#dfe5e0]">
-        <div className="max-w-[1440px] mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
+        <div className="max-w-[1440px] mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-6">
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
             type="button"
             onClick={() => setViewMode('editor')}
-            className="text-base sm:text-lg font-bold tracking-tight text-forest-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-sm sm:text-lg font-bold tracking-tight text-forest-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
             グリーンテック見積作成
           </button>
 
           {/* Zone 2: Concise single-line navigation links */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+          <nav className="hidden md:flex items-center gap-4 lg:gap-5 text-sm font-medium">
             <button
               type="button"
               onClick={() => setViewMode('editor')}
@@ -274,6 +450,14 @@ export default function App() {
             >
               見積書プレビュー
             </button>
+            <button
+              type="button"
+              onClick={() => setIsGuideDrawerOpen(true)}
+              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-forest-900 bg-forest-50 hover:bg-forest-100 border border-forest-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <BookOpenCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>使い方・対策ガイド</span>
+            </button>
           </nav>
 
           {/* Zone 3: Single Primary Action */}
@@ -282,16 +466,16 @@ export default function App() {
               <button
                 type="button"
                 onClick={openPreview}
-                className="inline-flex items-center gap-1.5 h-10 px-4 text-xs font-semibold text-white bg-forest-800 hover:bg-forest-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-3 sm:px-4 text-xs font-semibold text-white bg-forest-800 hover:bg-forest-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <FileText className="w-4 h-4 shrink-0" />
-                <span>見積書プレビュー</span>
+                <span>プレビュー</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={handleDemoPdfExport}
-                className="inline-flex items-center gap-1.5 h-10 px-4 text-xs font-semibold text-white bg-forest-800 hover:bg-forest-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-3 sm:px-4 text-xs font-semibold text-white bg-forest-800 hover:bg-forest-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <FileDown className="w-4 h-4 shrink-0" />
                 <span>PDF出力（デモ）</span>
@@ -306,15 +490,23 @@ export default function App() {
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-2 text-forest-950">
             <span className="font-semibold">デモモード（GAS移行前提プロトタイプ）</span>
-            <span aria-hidden="true" className="text-forest-700/50">
+            <span aria-hidden="true" className="text-forest-700/50 hidden sm:inline">
               ·
             </span>
-            <span className="text-slate-700">
+            <span className="text-slate-700 hidden sm:inline">
               外部API・DB接続なしのクライアントサイド擬似動作で、本番運用イメージをご確認いただけます。
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsGuideDrawerOpen(true)}
+              className="md:hidden inline-flex items-center gap-1 text-xs font-semibold text-forest-900 hover:text-forest-950 underline cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <BookOpenCheck className="w-3.5 h-3.5" />
+              <span>ガイド</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsLaborDrawerOpen(true)}
@@ -323,12 +515,20 @@ export default function App() {
               <BookOpen className="w-3.5 h-3.5" />
               <span>公共単価表</span>
             </button>
+            <button
+              type="button"
+              onClick={handleResetToDefault}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>初期状態にリセット</span>
+            </button>
           </div>
         </div>
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
+      <main className="print-main flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
         {viewMode === 'editor' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Main Workspace */}
@@ -347,6 +547,8 @@ export default function App() {
                 onChangeMetadata={handleChangeMetadata}
                 onApplyPreset={handleApplyPreset}
                 onGenerateDraft={handleGenerateDraft}
+                onAppendMemo={handleAppendMemo}
+                onNotify={pushToast}
               />
 
               <EstimateEditor
@@ -360,6 +562,7 @@ export default function App() {
                 onRemoveItem={handleRemoveItem}
                 onChangeMetadata={handleChangeMetadata}
                 onRoundDownTo1000={handleRoundDownTo1000}
+                onOpenPriceCalc={(item) => setCalcTargetItem(item)}
               />
 
               {/* Bottom action bar for smooth flow from editor -> preview / GAS demo */}
@@ -447,6 +650,19 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Guide & Issues Drawer */}
+      <GuideDrawer
+        isOpen={isGuideDrawerOpen}
+        onClose={() => setIsGuideDrawerOpen(false)}
+      />
+
+      {/* Reverse Price Calculator Modal */}
+      <PriceCalculatorModal
+        item={calcTargetItem}
+        onClose={() => setCalcTargetItem(null)}
+        onApply={handleApplyCalculatedPrice}
+      />
 
       {/* Demo Action Explanation Modal */}
       <DemoNoticeModal

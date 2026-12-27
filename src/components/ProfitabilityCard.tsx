@@ -17,6 +17,14 @@ export function ProfitabilityCard({ totals, compact = false }: ProfitabilityCard
       icon: <ShieldCheck className="w-4 h-4 text-forest-700 shrink-0" />,
       hint: '社内目安の限界利益率50%以上を確保しています。',
     },
+    small_ok: {
+      label: '小規模基準クリア（10万円未満・10%以上）',
+      surface: 'bg-sky-50 border-sky-200 text-sky-900',
+      barColor: 'bg-sky-600',
+      rateColor: 'text-sky-700',
+      icon: <ShieldCheck className="w-4 h-4 text-sky-600 shrink-0" />,
+      hint: '税抜10万円未満の小規模案件のため、利益率10%以上を許容基準としています。',
+    },
     warning: {
       label: '要確認（基準50%未満）',
       surface: 'bg-amber-50 border-amber-200 text-amber-900',
@@ -44,35 +52,53 @@ export function ProfitabilityCard({ totals, compact = false }: ProfitabilityCard
   }[totals.marginStatus];
 
   const clampedBar = Math.max(0, Math.min(100, totals.marginPercent));
+  const thresholdLeft = totals.isSmallProject ? '10%' : '50%';
+  const thresholdTitle = totals.isSmallProject ? '小規模基準 10%' : '社内基準 50%';
 
   if (compact) {
     return (
-      <div className="bg-white border border-[#dfe5e0] rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          {statusConfig.icon}
-          <div className="min-w-0">
-            <div className="text-[11px] font-medium text-slate-500">
-              社内管理用 · 見積書には非表示
+      <div className="bg-white border border-[#dfe5e0] rounded-xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            {statusConfig.icon}
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-500">
+                社内管理用 · 見積書には非表示
+              </div>
+              <div className="text-xs font-semibold text-slate-900 truncate">
+                {statusConfig.label}
+              </div>
             </div>
-            <div className="text-xs font-semibold text-slate-900 truncate">
-              {statusConfig.label}
+          </div>
+          <div className="flex items-center gap-5 tabular-nums">
+            <div className="text-right">
+              <div className="text-[11px] text-slate-500">想定粗利</div>
+              <div className="text-sm font-semibold font-mono text-slate-900">
+                {formatYen(totals.grossProfit)}
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-[11px] text-slate-500">限界利益率</div>
+              <div className={`text-lg font-bold font-mono leading-tight ${statusConfig.rateColor}`}>
+                {totals.subtotal > 0 ? `${totals.marginPercent.toFixed(1)}%` : '--'}
+              </div>
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-5 tabular-nums">
-          <div className="text-right">
-            <div className="text-[11px] text-slate-500">想定粗利</div>
-            <div className="text-sm font-semibold font-mono text-slate-900">
-              {formatYen(totals.grossProfit)}
+
+        {totals.isOverScopeLimit && (
+          <div className="px-3 py-2 bg-red-50 border border-red-300 rounded-lg text-red-900 flex items-start gap-2">
+            <AlertOctagon className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="text-xs font-bold leading-snug">
+                対象上限（税込300万円）を超えています
+              </p>
+              <p className="text-[11px] opacity-90 mt-0.5 leading-relaxed">
+                優先対象（300万円以下の民間工事）の範囲外です。上長確認や別フォーマット（横型等）の使用をご検討ください。
+              </p>
             </div>
           </div>
-          <div className="text-right">
-            <div className="text-[11px] text-slate-500">限界利益率</div>
-            <div className={`text-lg font-bold font-mono leading-tight ${statusConfig.rateColor}`}>
-              {totals.subtotal > 0 ? `${totals.marginPercent.toFixed(1)}%` : '--'}
-            </div>
-          </div>
-        </div>
+        )}
       </div>
     );
   }
@@ -98,7 +124,7 @@ export function ProfitabilityCard({ totals, compact = false }: ProfitabilityCard
         </span>
       </div>
 
-      {/* Progress Bar with 50% threshold marker */}
+      {/* Progress Bar with dynamic threshold marker */}
       <div className="mt-3">
         <div className="relative h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
           <div
@@ -107,16 +133,25 @@ export function ProfitabilityCard({ totals, compact = false }: ProfitabilityCard
           />
           <div
             className="absolute top-0 bottom-0 w-px bg-slate-800/60"
-            style={{ left: '50%' }}
-            title="社内基準 50%"
+            style={{ left: thresholdLeft }}
+            title={thresholdTitle}
           />
         </div>
-        <div className="mt-1 flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
-          <span>0%</span>
-          <span>注意 30%</span>
-          <span className="font-semibold text-slate-700">基準 50%</span>
-          <span>100%</span>
-        </div>
+        {totals.isSmallProject ? (
+          <div className="mt-1 flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
+            <span>0%</span>
+            <span className="font-semibold text-sky-700">小規模基準 10%</span>
+            <span>50%</span>
+            <span>100%</span>
+          </div>
+        ) : (
+          <div className="mt-1 flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
+            <span>0%</span>
+            <span>注意 30%</span>
+            <span className="font-semibold text-slate-700">基準 50%</span>
+            <span>100%</span>
+          </div>
+        )}
       </div>
 
       {/* Alert Banner (Icon + Text + Color) */}
@@ -127,6 +162,21 @@ export function ProfitabilityCard({ totals, compact = false }: ProfitabilityCard
           <p className="text-[11px] opacity-90 mt-0.5 leading-relaxed">{statusConfig.hint}</p>
         </div>
       </div>
+
+      {/* Scope Limit Alert (Over 3,000,000 JPY tax-included) */}
+      {totals.isOverScopeLimit && (
+        <div className="mt-3 px-3.5 py-2.5 bg-red-50 border border-red-300 rounded-lg text-red-900 flex items-start gap-2.5">
+          <AlertOctagon className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="text-xs font-bold leading-snug">
+              対象上限（税込300万円）を超えています
+            </p>
+            <p className="text-[11px] opacity-90 mt-0.5 leading-relaxed">
+              優先対象（300万円以下の民間工事）の範囲外です。上長確認や別フォーマット（横型等）の使用をご検討ください。
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Numeric Breakdown */}
       <dl className="mt-4 pt-3 border-t border-slate-100 space-y-2 text-xs">

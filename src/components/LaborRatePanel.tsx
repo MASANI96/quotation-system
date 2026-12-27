@@ -8,8 +8,8 @@ interface LaborRatePanelProps {
 }
 
 export function LaborRatePanel({ onAddRate }: LaborRatePanelProps) {
-  const chibaLandscaper = PUBLIC_LABOR_RATES[0];
-  const history = chibaLandscaper.history ?? [];
+  const generalCivil = PUBLIC_LABOR_RATES[0];
+  const history = generalCivil.history ?? [];
   const maxHistoryPrice = 28000;
 
   return (
@@ -22,24 +22,24 @@ export function LaborRatePanel({ onAddRate }: LaborRatePanelProps) {
           公共労務単価リファレンス
         </h2>
         <p className="text-[11px] text-slate-500 mt-1">
-          令和7年3月適用 千葉県公共工事労務基礎単価表・国交省資料
+          令和8年3月適用 千葉県公共工事設計労務単価
         </p>
       </div>
 
-      {/* Chiba Landscaper Trend Mini-Chart */}
+      {/* Chiba General Civil Worker Trend Mini-Chart */}
       {history.length > 0 && (
         <div className="mt-4 p-3.5 bg-[#f4f7f5] border border-slate-200/70 rounded-lg">
           <div className="flex items-center justify-between gap-2 mb-2.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-forest-900">
               <TrendingUp className="w-3.5 h-3.5 text-forest-700 shrink-0" />
-              <span>千葉県 造園工 推移</span>
+              <span>千葉県 一般土木作業員 推移</span>
             </div>
-            <span className="text-[11px] font-mono tabular-nums text-forest-800 font-semibold">
-              +21.8%（R4比）
+            <span className="text-[11px] font-mono tabular-nums text-forest-800 font-semibold shrink-0">
+              +20.9%（R4比）
             </span>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 items-end h-[88px] pt-2">
+          <div className="grid grid-cols-5 gap-1.5 items-end h-[88px] pt-2">
             {history.map((point, idx) => {
               const heightPercent = Math.round((point.price / maxHistoryPrice) * 100);
               const isLatest = idx === history.length - 1;
@@ -54,7 +54,7 @@ export function LaborRatePanel({ onAddRate }: LaborRatePanelProps) {
                   </span>
                   <div className="w-full flex items-end justify-center flex-1">
                     <div
-                      className={`w-full max-w-[36px] rounded-t-sm transition-all ${
+                      className={`w-full max-w-[32px] rounded-t-sm transition-all ${
                         isLatest ? 'bg-forest-700' : 'bg-forest-200'
                       }`}
                       style={{ height: `${heightPercent}%` }}
@@ -71,8 +71,8 @@ export function LaborRatePanel({ onAddRate }: LaborRatePanelProps) {
               );
             })}
           </div>
-          <p className="text-[10px] text-slate-500 mt-2 font-mono tabular-nums">
-            R4 ¥22,000 → R5 ¥23,800 → R6 ¥25,800 → R7 ¥26,800
+          <p className="text-[10px] text-slate-500 mt-2 font-mono tabular-nums leading-relaxed">
+            R4 ¥21,100 → R5 ¥22,600 → R6 ¥23,900 → R7 ¥25,100 → R8 ¥25,500
           </p>
         </div>
       )}
@@ -84,7 +84,7 @@ export function LaborRatePanel({ onAddRate }: LaborRatePanelProps) {
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-1.5 flex-wrap">
                 <span className="text-xs font-bold text-slate-900">
-                  {index === 0 ? '千葉県 造園工（R7.3）' : rate.name}
+                  {index === 0 ? `${rate.name}（R8.3）` : rate.name}
                 </span>
               </div>
               <p className="text-[10px] text-slate-500 mt-0.5 truncate">{rate.category}</p>
@@ -110,7 +110,7 @@ export function LaborRatePanel({ onAddRate }: LaborRatePanelProps) {
       </div>
 
       <p className="mt-3 pt-3 border-t border-slate-100 text-[10px] text-slate-500 leading-relaxed">
-        ※「明細へ追加」を押すと、1人工・想定原価 ¥18,000（軽作業員は¥13,500）で見積明細テーブル末尾に即座に追加されます。
+        ※公的単価表の公式職種名は「普通作業員」（一般土木作業員相当）です。「明細へ追加」を押すと、1人工・想定原価 ¥18,000（軽作業員は¥13,500）で明細末尾へ追加されます。
       </p>
     </section>
   );

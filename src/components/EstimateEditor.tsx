@@ -1,4 +1,4 @@
-import { Plus, Trash2, Eye, EyeOff, AlertTriangle, Calculator } from 'lucide-react';
+import { Plus, Trash2, Eye, EyeOff, AlertTriangle, AlertOctagon, Calculator } from 'lucide-react';
 import { EstimateMetadata, EstimateTotals, LineItem } from '../types/estimate';
 import { UNIT_OPTIONS } from '../data/samples';
 import { formatYen } from '../utils/calc';
@@ -14,7 +14,10 @@ interface EstimateEditorProps {
   onRemoveItem: (id: string) => void;
   onChangeMetadata: (patch: Partial<EstimateMetadata>) => void;
   onRoundDownTo1000: () => void;
+  onOpenPriceCalc: (item: LineItem) => void;
 }
+
+const OVERHEAD_PRESETS = [10, 12.5, 15, 20];
 
 export function EstimateEditor({
   items,
@@ -27,6 +30,7 @@ export function EstimateEditor({
   onRemoveItem,
   onChangeMetadata,
   onRoundDownTo1000,
+  onOpenPriceCalc,
 }: EstimateEditorProps) {
   const handleOverheadModeChange = (mode: 'rate' | 'amount') => {
     if (mode === 'amount') {
@@ -83,6 +87,26 @@ export function EstimateEditor({
         </div>
       </div>
 
+      {/* Compact Warning Strips */}
+      {(totals.unpricedCount > 0 || totals.isOverScopeLimit) && (
+        <div className="px-5 py-2.5 border-b border-slate-100 bg-white space-y-2">
+          {totals.unpricedCount > 0 && (
+            <div className="px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg flex items-center gap-2 text-xs font-medium text-amber-900">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                単価未入力（¥0）の行が {totals.unpricedCount} 件あります。黄色ハイライト行に単価を入力してください。
+              </span>
+            </div>
+          )}
+          {totals.isOverScopeLimit && (
+            <div className="px-3 py-2 bg-red-50 border border-red-300 rounded-lg flex items-center gap-2 text-xs font-semibold text-red-900">
+              <AlertOctagon className="w-4 h-4 text-red-600 shrink-0" />
+              <span>税込合計が300万円を超えています（優先対象スコープ外）。</span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Datalist for flexible unit selection */}
       <datalist id="estimate-unit-options">
         {UNIT_OPTIONS.map((unit) => (
@@ -124,8 +148,8 @@ export function EstimateEditor({
                     </th>
                   )}
                   <th className="py-2.5 px-2 min-w-[140px]">備考</th>
-                  <th className="py-2.5 pl-1 pr-3 w-10 text-center">
-                    <span className="sr-only">削除</span>
+                  <th className="py-2.5 pl-1 pr-3 w-[74px] text-center">
+                    <span className="sr-only">操作</span>
                   </th>
                 </tr>
               </thead>
@@ -236,14 +260,26 @@ export function EstimateEditor({
                         />
                       </td>
                       <td className="py-2 pl-1 pr-3 text-center align-top pt-2">
-                        <button
-                          type="button"
-                          onClick={() => onRemoveItem(item.id)}
-                          className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
-                          aria-label={`行 ${idx + 1} を削除`}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="inline-flex items-center justify-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => onOpenPriceCalc(item)}
+                            className="p-1.5 text-forest-700 hover:text-forest-950 hover:bg-forest-50 rounded-md transition-colors cursor-pointer"
+                            title="仕入・定価・目標利益率から見積単価を逆算"
+                            aria-label={`行 ${idx + 1} の単価を逆算`}
+                          >
+                            <Calculator className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveItem(item.id)}
+                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                            aria-label={`行 ${idx + 1} を削除`}
+                            title="行を削除"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -373,11 +409,22 @@ export function EstimateEditor({
                     ) : (
                       <div />
                     )}
-                    <div className="text-right">
-                      <span className="block text-[10px] text-slate-500">金額（税抜）</span>
-                      <span className="text-sm font-bold font-mono tabular-nums text-slate-900">
-                        {formatYen(rowAmount)}
-                      </span>
+                    <div className="flex flex-col items-end gap-1.5">
+                      <div className="text-right">
+                        <span className="block text-[10px] text-slate-500">金額（税抜）</span>
+                        <span className="text-sm font-bold font-mono tabular-nums text-slate-900">
+                          {formatYen(rowAmount)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onOpenPriceCalc(item)}
+                        className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-semibold text-forest-800 bg-forest-50 hover:bg-forest-100 border border-forest-200 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        title="仕入・定価・目標利益率から見積単価を逆算"
+                      >
+                        <Calculator className="w-3.5 h-3.5 shrink-0" />
+                        <span>単価逆算</span>
+                      </button>
                     </div>
                   </div>
 
@@ -440,32 +487,58 @@ export function EstimateEditor({
             </div>
 
             {metadata.overheadMode === 'rate' ? (
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                <input
-                  type="range"
-                  min={0}
-                  max={25}
-                  step={0.5}
-                  value={metadata.overheadRate}
-                  onChange={(e) => onChangeMetadata({ overheadRate: Number(e.target.value) })}
-                  className="flex-1 accent-forest-700 cursor-pointer"
-                  aria-label="諸経費率スライダー"
-                />
-                <div className="flex items-center gap-1.5 shrink-0">
+              <div className="space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <input
-                    type="number"
+                    type="range"
                     min={0}
-                    max={50}
-                    step={0.1}
+                    max={25}
+                    step={0.5}
                     value={metadata.overheadRate}
-                    onChange={(e) =>
-                      onChangeMetadata({
-                        overheadRate: e.target.value === '' ? 0 : Number(e.target.value),
-                      })
-                    }
-                    className="w-20 h-9 px-2 text-xs font-mono tabular-nums text-right bg-white border border-slate-300 rounded-md focus:border-forest-700 focus:outline-none"
+                    onChange={(e) => onChangeMetadata({ overheadRate: Number(e.target.value) })}
+                    className="flex-1 accent-forest-700 cursor-pointer"
+                    aria-label="諸経費率スライダー"
                   />
-                  <span className="text-xs font-medium text-slate-600">%</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      step={0.1}
+                      value={metadata.overheadRate}
+                      onChange={(e) =>
+                        onChangeMetadata({
+                          overheadRate: e.target.value === '' ? 0 : Number(e.target.value),
+                        })
+                      }
+                      className="w-20 h-9 px-2 text-xs font-mono tabular-nums text-right bg-white border border-slate-300 rounded-md focus:border-forest-700 focus:outline-none"
+                    />
+                    <span className="text-xs font-medium text-slate-600">%</span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-500">
+                    民間案件の目安: 10〜20%
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {OVERHEAD_PRESETS.map((rate) => {
+                      const isActive = Number(metadata.overheadRate) === rate;
+                      return (
+                        <button
+                          key={rate}
+                          type="button"
+                          onClick={() => onChangeMetadata({ overheadRate: rate })}
+                          className={`px-2.5 py-1 text-[11px] font-mono tabular-nums font-semibold rounded-md border transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-forest-800 border-forest-800 text-white'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-forest-50 hover:border-forest-200'
+                          }`}
+                        >
+                          {rate}%
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -593,6 +666,11 @@ export function EstimateEditor({
                 {formatYen(totals.total)}
               </dd>
             </div>
+            {totals.isOverScopeLimit && (
+              <p className="text-right text-[11px] font-semibold text-red-700">
+                ※税込300万円超（対象スコープ外）
+              </p>
+            )}
           </dl>
         </div>
       </div>

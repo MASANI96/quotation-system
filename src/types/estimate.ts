@@ -2,6 +2,10 @@ export type EstimateType = 'standard' | 'labor';
 
 export type OverheadMode = 'rate' | 'amount';
 
+export type EstimateHonorific = '御中' | '様';
+
+export type GuideTabId = 'issues' | 'steps' | 'pending' | 'future';
+
 export interface LineItem {
   id: string;
   name: string;
@@ -15,6 +19,7 @@ export interface LineItem {
 
 export interface EstimateMetadata {
   customerName: string;
+  honorific: EstimateHonorific;
   projectName: string;
   areaSqm: number;
   memo: string;
@@ -50,7 +55,7 @@ export interface LaborRateItem {
   history?: { year: string; price: number }[];
 }
 
-export type MarginStatus = 'ok' | 'warning' | 'danger' | 'empty';
+export type MarginStatus = 'ok' | 'small_ok' | 'warning' | 'danger' | 'empty';
 
 export interface EstimateTotals {
   lineSubtotal: number;
@@ -64,6 +69,8 @@ export interface EstimateTotals {
   marginPercent: number;
   marginStatus: MarginStatus;
   unpricedCount: number;
+  isSmallProject: boolean;
+  isOverScopeLimit: boolean;
 }
 
 export interface ToastItem {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileDown, TableProperties, ArrowLeft, Stamp } from 'lucide-react';
+import { FileDown, TableProperties, ArrowLeft, Stamp, AlertTriangle, AlertOctagon } from 'lucide-react';
 import { EstimateMetadata, EstimateTotals, LineItem } from '../types/estimate';
 import { formatNumber, formatYen } from '../utils/calc';
 
@@ -189,8 +189,41 @@ export function QuotePreview({
         </div>
       </div>
 
+      {/* Preview Warning Banners (hidden in print) */}
+      {(totals.unpricedCount > 0 || totals.isOverScopeLimit) && (
+        <div className="no-print space-y-2.5">
+          {totals.unpricedCount > 0 && (
+            <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-amber-950">
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span className="font-medium leading-relaxed">
+                  単価未入力（¥0）の行が {totals.unpricedCount} 件残っています。お客様送付前に編集画面で単価を確認・入力してください。
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onBackToEditor}
+                className="inline-flex items-center justify-center gap-1 h-8 px-3 text-[11px] font-semibold text-amber-950 bg-white hover:bg-amber-100 border border-amber-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>編集画面に戻る</span>
+              </button>
+            </div>
+          )}
+
+          {totals.isOverScopeLimit && (
+            <div className="bg-red-50 border border-red-300 rounded-xl px-4 py-3 flex items-start gap-2 text-xs text-red-950">
+              <AlertOctagon className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span className="font-semibold leading-relaxed">
+                税込合計金額が300万円を超えています（優先対象スコープ外）。上長確認や別フォーマット（横型等）の使用をご検討ください。
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Scroll wrapper for small mobile screens so the vertical quote sheet stays faithful */}
-      <div className="overflow-x-auto pb-4">
+      <div className="print-scroll-reset overflow-x-auto pb-4">
         <article className="print-sheet mx-auto bg-white border border-slate-300 shadow-sm w-[794px] min-h-[1123px] px-12 py-11 flex flex-col justify-between text-[#1a1a1a]">
           <div>
             {/* Document Title */}
@@ -216,7 +249,9 @@ export function QuotePreview({
                 <div className="border-b border-slate-900 pb-1.5">
                   <p className="text-[19px] font-bold text-slate-900 leading-snug">
                     {metadata.customerName || '（顧客名未入力）'}
-                    <span className="text-[15px] font-medium ml-3">御中</span>
+                    <span className="text-[15px] font-medium ml-3">
+                      {metadata.honorific || '御中'}
+                    </span>
                   </p>
                 </div>
 
