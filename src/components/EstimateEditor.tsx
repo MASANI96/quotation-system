@@ -15,6 +15,7 @@ interface EstimateEditorProps {
   onChangeMetadata: (patch: Partial<EstimateMetadata>) => void;
   onRoundDownTo1000: () => void;
   onOpenPriceCalc: (item: LineItem) => void;
+  highlightedTarget?: string | null;
 }
 
 const OVERHEAD_PRESETS = [10, 12.5, 15, 20];
@@ -31,6 +32,7 @@ export function EstimateEditor({
   onChangeMetadata,
   onRoundDownTo1000,
   onOpenPriceCalc,
+  highlightedTarget,
 }: EstimateEditorProps) {
   const handleOverheadModeChange = (mode: 'rate' | 'amount') => {
     if (mode === 'amount') {
@@ -45,7 +47,14 @@ export function EstimateEditor({
   };
 
   return (
-    <section className="bg-white border border-[#dfe5e0] rounded-xl overflow-hidden">
+    <section
+      id="section-editor"
+      className={`bg-white border rounded-xl overflow-hidden scroll-mt-24 transition-shadow duration-300 ${
+        highlightedTarget === 'editor' || highlightedTarget === 'editor-unpriced'
+          ? 'border-forest-600 ring-4 ring-forest-500/20 shadow-md'
+          : 'border-[#dfe5e0]'
+      }`}
+    >
       {/* Header Toolbar */}
       <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -457,7 +466,14 @@ export function EstimateEditor({
       <div className="p-5 sm:p-6 border-t border-slate-200 bg-[#f8faf8] grid grid-cols-1 md:grid-cols-12 gap-6">
         {/* Left: Overhead & Discount Controls */}
         <div className="md:col-span-7 space-y-5">
-          <div>
+          <div
+            id="section-overhead"
+            className={`rounded-lg scroll-mt-24 transition-shadow duration-300 ${
+              highlightedTarget === 'overhead'
+                ? 'p-3 -mx-3 bg-sky-50/70 ring-4 ring-sky-400/30'
+                : ''
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <label className="text-xs font-bold text-slate-800">諸経費設定</label>
               <div className="inline-flex p-0.5 bg-slate-200/70 rounded-md text-[11px] font-semibold">

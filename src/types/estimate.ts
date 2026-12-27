@@ -6,6 +6,20 @@ export type EstimateHonorific = '御中' | '様';
 
 export type GuideTabId = 'issues' | 'steps' | 'pending' | 'future';
 
+export type GuideTargetId =
+  | 'input'
+  | 'editor'
+  | 'editor-unpriced'
+  | 'memo'
+  | 'honorific'
+  | 'overhead'
+  | 'price-calc'
+  | 'profitability'
+  | 'labor-rates'
+  | 'preview'
+  | 'preview-print'
+  | 'reset';
+
 export interface LineItem {
   id: string;
   name: string;

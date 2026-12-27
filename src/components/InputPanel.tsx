@@ -71,6 +71,7 @@ interface InputPanelProps {
   onGenerateDraft: () => void;
   onAppendMemo: (text: string) => void;
   onNotify: (title: string, message?: string, tone?: 'success' | 'info' | 'warning') => void;
+  highlightedTarget?: string | null;
 }
 
 export function InputPanel({
@@ -84,6 +85,7 @@ export function InputPanel({
   onGenerateDraft,
   onAppendMemo,
   onNotify,
+  highlightedTarget,
 }: InputPanelProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [interimText, setInterimText] = useState('');
@@ -231,7 +233,14 @@ export function InputPanel({
   const currentHonorific: EstimateHonorific = metadata.honorific || '御中';
 
   return (
-    <section className="bg-white border border-[#dfe5e0] rounded-xl p-5 sm:p-6">
+    <section
+      id="section-input"
+      className={`bg-white border rounded-xl p-5 sm:p-6 scroll-mt-24 transition-shadow duration-300 ${
+        highlightedTarget === 'input'
+          ? 'border-forest-600 ring-4 ring-forest-500/20 shadow-md'
+          : 'border-[#dfe5e0]'
+      }`}
+    >
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 pb-4 border-b border-slate-100">
         <div>
           <h2 className="text-base sm:text-lg font-bold text-slate-900">
@@ -291,11 +300,16 @@ export function InputPanel({
               type="text"
               value={metadata.customerName}
               onChange={(e) => onChangeMetadata({ customerName: e.target.value })}
-              placeholder="例: 学校法人光学園 ひかり幼稚園"
+              placeholder="例: 学校法人〇〇学園 さくら幼稚園"
               className="flex-1 min-w-0 h-11 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 focus:outline-none transition-colors"
             />
             <div
-              className="inline-flex p-1 bg-[#eef2ee] border border-slate-200 rounded-lg shrink-0 items-center"
+              id="section-honorific"
+              className={`inline-flex p-1 bg-[#eef2ee] border rounded-lg shrink-0 items-center scroll-mt-24 transition-shadow duration-300 ${
+                highlightedTarget === 'honorific'
+                  ? 'border-sky-500 ring-4 ring-sky-400/30 shadow-sm'
+                  : 'border-slate-200'
+              }`}
               role="group"
               aria-label="宛名敬称"
             >
@@ -359,7 +373,14 @@ export function InputPanel({
           />
         </div>
 
-        <div className="sm:col-span-12">
+        <div
+          id="section-memo"
+          className={`sm:col-span-12 rounded-xl scroll-mt-24 transition-shadow duration-300 ${
+            highlightedTarget === 'memo'
+              ? 'p-3 -mx-3 bg-forest-50/40 ring-4 ring-forest-500/20'
+              : ''
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
             <label htmlFor="memo" className="block text-xs font-semibold text-slate-700">
               工事内容・現場条件メモ

@@ -5,9 +5,14 @@ import { formatYen } from '../utils/calc';
 interface ProfitabilityCardProps {
   totals: EstimateTotals;
   compact?: boolean;
+  highlighted?: boolean;
 }
 
-export function ProfitabilityCard({ totals, compact = false }: ProfitabilityCardProps) {
+export function ProfitabilityCard({
+  totals,
+  compact = false,
+  highlighted = false,
+}: ProfitabilityCardProps) {
   const statusConfig = {
     ok: {
       label: '採算OK（基準50%クリア）',
@@ -57,7 +62,14 @@ export function ProfitabilityCard({ totals, compact = false }: ProfitabilityCard
 
   if (compact) {
     return (
-      <div className="bg-white border border-[#dfe5e0] rounded-xl p-4 space-y-3">
+      <div
+        id="section-profitability-compact"
+        className={`bg-white border rounded-xl p-4 space-y-3 scroll-mt-24 transition-shadow duration-300 ${
+          highlighted
+            ? 'border-forest-600 ring-4 ring-forest-500/20 shadow-md'
+            : 'border-[#dfe5e0]'
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             {statusConfig.icon}
@@ -105,7 +117,12 @@ export function ProfitabilityCard({ totals, compact = false }: ProfitabilityCard
 
   return (
     <section
-      className="bg-white border border-[#dfe5e0] rounded-xl p-5"
+      id="section-profitability"
+      className={`bg-white border rounded-xl p-5 scroll-mt-24 transition-shadow duration-300 ${
+        highlighted
+          ? 'border-forest-600 ring-4 ring-forest-500/20 shadow-md'
+          : 'border-[#dfe5e0]'
+      }`}
       aria-label="社内用 利益率チェックパネル"
     >
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">

@@ -11,6 +11,7 @@ import {
 import {
   DemoModalContent,
   EstimateMetadata,
+  GuideTargetId,
   LaborRateItem,
   LineItem,
   SamplePreset,
@@ -39,7 +40,7 @@ import { PriceCalculatorModal } from './components/PriceCalculatorModal';
 
 type ViewMode = 'editor' | 'preview';
 
-const STORAGE_KEY = 'greentech_estimate_demo_v1';
+const STORAGE_KEY = 'landscape_estimate_demo_v1';
 
 interface PersistedState {
   metadata: EstimateMetadata;
@@ -122,6 +123,8 @@ export default function App() {
   const [isLaborDrawerOpen, setIsLaborDrawerOpen] = useState<boolean>(false);
   const [isGuideDrawerOpen, setIsGuideDrawerOpen] = useState<boolean>(false);
   const [calcTargetItem, setCalcTargetItem] = useState<LineItem | null>(null);
+  const [highlightedTarget, setHighlightedTarget] = useState<GuideTargetId | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [generationStep, setGenerationStep] = useState<string>('');
@@ -139,6 +142,9 @@ export default function App() {
     return () => {
       timersRef.current.forEach((id) => window.clearTimeout(id));
       timersRef.current = [];
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
     };
   }, []);
 
@@ -364,7 +370,7 @@ export default function App() {
         'A4縦サイズのPDFファイルを生成し、ファイル名を自動命名',
         'Googleドライブの「見積書アーカイブ / 年月 / 顧客名」フォルダへ保存',
       ],
-      targetPath: `Google Drive / 見積書 / ${metadata.quoteNumber || 'GT-XXXX'}_${metadata.customerName || '顧客'}.pdf`,
+      targetPath: `Google Drive / 見積書 / ${metadata.quoteNumber || 'EST-XXXX'}_${metadata.customerName || '顧客'}.pdf`,
     });
     pushToast(
       'PDF出力デモを実行しました',
@@ -378,17 +384,17 @@ export default function App() {
       badgeLabel: 'デモ動作（GAS移行後イメージ）',
       title: 'スプレッドシートへ保存（デモ）',
       description:
-        '本番（GAS版）では、見積データと採算データを案件管理スプレッドシートへ自動記録し、総務管理部の請求処理へ連携します。',
+        '本番（GAS版）では、見積データと採算データを案件管理スプレッドシートへ自動記録し、管理部門の請求処理へ連携します。',
       steps: [
         `案件管理台帳に「${metadata.projectName || '工事名'}」（税込 ${formatYen(totals.total)}）を追記`,
         `社内採算管理シートに想定原価 ${formatYen(totals.totalCost)}・限界利益率 ${totals.marginPercent.toFixed(1)}% を記録`,
-        '受注ステータス変更時に総務管理部への請求作成通知を自動送信',
+        '受注ステータス変更時に管理部門への請求作成通知を自動送信',
       ],
       targetPath: 'Google スプレッドシート / 案件・採算管理台帳（自動転記）',
     });
     pushToast(
       'スプレッドシート保存デモを実行しました',
-      '本番（GAS版）では、見積データと採算データを案件管理スプレッドシートへ自動記録し、総務管理部の請求処理へ連携します。',
+      '本番（GAS版）では、見積データと採算データを案件管理スプレッドシートへ自動記録し、管理部門の請求処理へ連携します。',
       'info'
     );
   }, [metadata.projectName, totals.marginPercent, totals.total, totals.totalCost, pushToast]);
@@ -405,6 +411,123 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const triggerHighlight = useCallback((target: GuideTargetId) => {
+    setHighlightedTarget(target);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedTarget(null);
+      highlightTimerRef.current = null;
+    }, 2400);
+  }, []);
+
+  const handleGuideNavigate = useCallback(
+    (target: GuideTargetId) => {
+      if (target === 'labor-rates') {
+        setIsLaborDrawerOpen(true);
+        return;
+      }
+
+      if (target === 'preview') {
+        openPreview();
+        return;
+      }
+
+      if (target === 'preview-print') {
+        setViewMode('preview');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        const timerId = window.setTimeout(() => {
+          handleDemoPdfExport();
+        }, 120);
+        timersRef.current.push(timerId);
+        return;
+      }
+
+      if (target === 'price-calc') {
+        setViewMode('editor');
+        if (items.length > 0) {
+          setCalcTargetItem(items[0]);
+        } else {
+          const timerId = window.setTimeout(() => {
+            document.getElementById('section-editor')?.scrollIntoView({
+              behavior: 'smooth',
+              block: 'start',
+            });
+            triggerHighlight('editor');
+          }, 80);
+          timersRef.current.push(timerId);
+        }
+        return;
+      }
+
+      setViewMode('editor');
+      const timerId = window.setTimeout(() => {
+        if (target === 'reset') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          triggerHighlight('reset');
+          return;
+        }
+
+        if (target === 'profitability') {
+          const desktopEl = document.getElementById('section-profitability');
+          const compactEl = document.getElementById('section-profitability-compact');
+          const isDesktopVisible =
+            desktopEl && window.getComputedStyle(desktopEl).display !== 'none' && desktopEl.offsetParent !== null;
+          const targetEl = isDesktopVisible ? desktopEl : compactEl || desktopEl;
+          targetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          triggerHighlight('profitability');
+          return;
+        }
+
+        if (target === 'memo') {
+          document.getElementById('section-memo')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
+          document.getElementById('memo')?.focus({ preventScroll: true });
+          triggerHighlight('memo');
+          return;
+        }
+
+        if (target === 'honorific') {
+          document.getElementById('section-honorific')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
+          triggerHighlight('honorific');
+          return;
+        }
+
+        if (target === 'overhead') {
+          document.getElementById('section-overhead')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
+          triggerHighlight('overhead');
+          return;
+        }
+
+        if (target === 'editor' || target === 'editor-unpriced') {
+          document.getElementById('section-editor')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          });
+          triggerHighlight(target);
+          return;
+        }
+
+        document.getElementById('section-input')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+        triggerHighlight('input');
+      }, 80);
+      timersRef.current.push(timerId);
+    },
+    [handleDemoPdfExport, items, triggerHighlight]
+  );
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f4f6f4] text-[#141e18]">
       {/* Strict 3-Zone Top Bar */}
@@ -416,7 +539,7 @@ export default function App() {
             onClick={() => setViewMode('editor')}
             className="text-sm sm:text-lg font-bold tracking-tight text-forest-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            グリーンテック見積作成
+            造園見積作成ツール
           </button>
 
           {/* Zone 2: Concise single-line navigation links */}
@@ -516,9 +639,14 @@ export default function App() {
               <span>公共単価表</span>
             </button>
             <button
+              id="demo-reset-btn"
               type="button"
               onClick={handleResetToDefault}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium underline-offset-2 hover:underline cursor-pointer whitespace-nowrap shrink-0 transition-shadow duration-300 ${
+                highlightedTarget === 'reset'
+                  ? 'bg-sky-100 text-sky-950 ring-2 ring-sky-500'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
               <RotateCcw className="w-3 h-3" />
               <span>初期状態にリセット</span>
@@ -535,7 +663,11 @@ export default function App() {
             <div className="lg:col-span-8 xl:col-span-9 space-y-6 min-w-0">
               {/* Mobile/Tablet compact margin bar */}
               <div className="lg:hidden">
-                <ProfitabilityCard totals={totals} compact />
+                <ProfitabilityCard
+                  totals={totals}
+                  compact
+                  highlighted={highlightedTarget === 'profitability'}
+                />
               </div>
 
               <InputPanel
@@ -549,6 +681,7 @@ export default function App() {
                 onGenerateDraft={handleGenerateDraft}
                 onAppendMemo={handleAppendMemo}
                 onNotify={pushToast}
+                highlightedTarget={highlightedTarget}
               />
 
               <EstimateEditor
@@ -563,6 +696,7 @@ export default function App() {
                 onChangeMetadata={handleChangeMetadata}
                 onRoundDownTo1000={handleRoundDownTo1000}
                 onOpenPriceCalc={(item) => setCalcTargetItem(item)}
+                highlightedTarget={highlightedTarget}
               />
 
               {/* Bottom action bar for smooth flow from editor -> preview / GAS demo */}
@@ -572,7 +706,7 @@ export default function App() {
                     作成内容の確認・出力ステップ
                   </p>
                   <p className="mt-0.5">
-                    見積書プレビュー（縦型）でグリーンテック様フォーマットを確認できます。
+                    見積書プレビュー（縦型）で出力フォーマットを確認できます。
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -598,7 +732,10 @@ export default function App() {
 
             {/* Right Sticky Sidebar (Desktop) */}
             <aside className="lg:col-span-4 xl:col-span-3 space-y-6 lg:sticky lg:top-[84px]">
-              <ProfitabilityCard totals={totals} />
+              <ProfitabilityCard
+                totals={totals}
+                highlighted={highlightedTarget === 'profitability'}
+              />
               <LaborRatePanel onAddRate={handleAddLaborRate} />
             </aside>
           </div>
@@ -617,7 +754,7 @@ export default function App() {
       {/* Quiet Footer */}
       <footer className="no-print border-t border-[#dfe5e0] bg-white mt-6">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
-          <span>グリーンテック株式会社様 向け 見積作成支援プロトタイプ</span>
+          <span>造園・緑地管理業向け 見積作成支援プロトタイプ</span>
           <span>将来のGAS（HTMLService + スプレッドシート連携）移行前提の軽量単一画面設計</span>
         </div>
       </footer>
@@ -655,6 +792,7 @@ export default function App() {
       <GuideDrawer
         isOpen={isGuideDrawerOpen}
         onClose={() => setIsGuideDrawerOpen(false)}
+        onNavigate={handleGuideNavigate}
       />
 
       {/* Reverse Price Calculator Modal */}

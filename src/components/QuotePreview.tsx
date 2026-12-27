@@ -17,7 +17,7 @@ function CompanySquareSeal() {
     <svg
       viewBox="0 0 88 88"
       className="w-[68px] h-[68px] text-[#c0392b] opacity-85 select-none pointer-events-none"
-      aria-label="グリーンテック株式会社 角印（イメージ）"
+      aria-label="株式会社サンプル造園 角印（イメージ）"
     >
       <rect x="4" y="4" width="80" height="80" rx="3" fill="none" stroke="currentColor" strokeWidth="3" />
       <rect x="9" y="9" width="70" height="70" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1" />
@@ -30,33 +30,11 @@ function CompanySquareSeal() {
         fill="currentColor"
         style={{ fontFamily: '"Noto Serif JP", serif' }}
       >
-        グ
+        サ
       </text>
       <text
         x="62"
         y="46"
-        textAnchor="middle"
-        fontSize="14"
-        fontWeight="700"
-        fill="currentColor"
-        style={{ fontFamily: '"Noto Serif JP", serif' }}
-      >
-        リ
-      </text>
-      <text
-        x="62"
-        y="66"
-        textAnchor="middle"
-        fontSize="14"
-        fontWeight="700"
-        fill="currentColor"
-        style={{ fontFamily: '"Noto Serif JP", serif' }}
-      >
-        ｜
-      </text>
-      <text
-        x="44"
-        y="27"
         textAnchor="middle"
         fontSize="14"
         fontWeight="700"
@@ -66,6 +44,28 @@ function CompanySquareSeal() {
         ン
       </text>
       <text
+        x="62"
+        y="66"
+        textAnchor="middle"
+        fontSize="14"
+        fontWeight="700"
+        fill="currentColor"
+        style={{ fontFamily: '"Noto Serif JP", serif' }}
+      >
+        プ
+      </text>
+      <text
+        x="44"
+        y="27"
+        textAnchor="middle"
+        fontSize="14"
+        fontWeight="700"
+        fill="currentColor"
+        style={{ fontFamily: '"Noto Serif JP", serif' }}
+      >
+        ル
+      </text>
+      <text
         x="44"
         y="46"
         textAnchor="middle"
@@ -74,7 +74,7 @@ function CompanySquareSeal() {
         fill="currentColor"
         style={{ fontFamily: '"Noto Serif JP", serif' }}
       >
-        テ
+        造
       </text>
       <text
         x="44"
@@ -85,18 +85,18 @@ function CompanySquareSeal() {
         fill="currentColor"
         style={{ fontFamily: '"Noto Serif JP", serif' }}
       >
-        ッ
+        園
       </text>
       <text
         x="26"
         y="27"
         textAnchor="middle"
-        fontSize="14"
+        fontSize="13"
         fontWeight="700"
         fill="currentColor"
         style={{ fontFamily: '"Noto Serif JP", serif' }}
       >
-        ク
+        株
       </text>
       <text
         x="26"
@@ -107,7 +107,7 @@ function CompanySquareSeal() {
         fill="currentColor"
         style={{ fontFamily: '"Noto Serif JP", serif' }}
       >
-        株
+        式
       </text>
       <text
         x="26"
@@ -297,14 +297,14 @@ export function QuotePreview({
               <div className="col-span-5 relative pt-2 pl-2">
                 <div className="text-[11px] leading-[1.7] text-slate-800">
                   <p className="text-[15px] font-bold text-forest-950 tracking-wide mb-1.5">
-                    グリーンテック株式会社
+                    株式会社サンプル造園
                   </p>
-                  <p className="tabular-nums">〒277-0861 (本社) 千葉県柏市高田806</p>
-                  <p className="tabular-nums">TEL: 04-7148-4187 / FAX: 04-7148-4171</p>
+                  <p className="tabular-nums">〒000-0000（本社）○○県○○市○○ 1-2-3</p>
+                  <p className="tabular-nums">TEL: 00-0000-0000 / FAX: 00-0000-0001</p>
                   <p className="mt-1.5 tabular-nums">
-                    〒152-0002 (東京営業所)
+                    〒000-0000（営業所）
                     <br />
-                    東京都目黒区目黒本町 2-17-17 4F
+                    ○○都○○区○○ 4-5-6 ○○ビル 4F
                   </p>
                 </div>
 
@@ -482,15 +482,15 @@ export function QuotePreview({
               </svg>
               <div>
                 <p className="text-[14px] font-bold tracking-tight text-forest-900 leading-none">
-                  Green-Tech
+                  Sample Landscape
                 </p>
                 <p className="text-[10px] text-slate-600 tracking-wide mt-0.5 leading-none">
-                  Green Technology for the future
+                  Demo Estimate Template
                 </p>
               </div>
             </div>
             <p className="text-[10px] text-slate-500">
-              グリーンテック株式会社 · 千葉県柏市 / 東京都目黒区
+              株式会社サンプル造園 · 本社 / 営業所（デモ用テストデータ）
             </p>
           </footer>
         </article>
